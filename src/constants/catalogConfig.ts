@@ -1,4 +1,18 @@
 import heroChiloeLounge from '../assets/images/hero_chiloe_lounge_1795522612954.jpg';
+import imgElite from '../assets/images/editorial_vip_portrait_1_1795522613446.jpg';
+import imgDestacadasVip from '../assets/images/editorial_vip_portrait_2_1795522613155.jpg';
+import imgDestacadasTop from '../assets/images/editorial_vip_portrait_3_1795522611881.jpg';
+import imgMasajistas from '../assets/images/editorial_spa_masajes_1795522611594.jpg';
+import imgDestacadas from '../assets/images/portrait_florencia_1795525523028.jpg';
+import imgMaduras from '../assets/images/portrait_carolina_1795525519616.jpg';
+import imgTrans from '../assets/images/portrait_camila_trans_1795525523819.jpg';
+import imgFantasias from '../assets/images/portrait_duo_fuego_1795525525699.jpg';
+import imgCreadoras from '../assets/images/editorial_creadoras_studio_1795522614825.jpg';
+import imgChiloe from '../assets/images/portrait_constanza_1795525524057.jpg';
+import imgVinaDelMar from '../assets/images/portrait_vina_costa_1795525522501.jpg';
+import imgVideollamadas from '../assets/images/portrait_sofia_live_1795525523471.jpg';
+import imgVentaPacks from '../assets/images/portrait_camila_sets_1795525523670.jpg';
+import imgFonoErotico from '../assets/images/portrait_fono_intima_1795525522152.jpg';
 import { PricingPlan, RegionData, RelaxChileSection } from '../types';
 
 export const HERO_BANNER_IMAGE = heroChiloeLounge;
@@ -83,91 +97,91 @@ export const EXACT_RELAX_SECTIONS: RelaxChileSection[] = [
     id: 'elite',
     title: 'Elite',
     subtitle: 'Perfiles exclusivos con atención de alto estándar y verificación presencial.',
-    avatarUrl: '',
+    avatarUrl: imgElite,
     badge: 'Selección',
   },
   {
     id: 'destacadas_vip',
     title: 'Destacadas VIP',
     subtitle: 'Anunciantes con prioridad en portada, disponibilidad confirmada y reseñas.',
-    avatarUrl: '',
+    avatarUrl: imgDestacadasVip,
     badge: 'VIP',
   },
   {
     id: 'destacadas_top',
     title: 'Destacadas Top',
     subtitle: 'Perfiles más visitados de la semana en Castro, Ancud, Quellón y Chile.',
-    avatarUrl: '',
+    avatarUrl: imgDestacadasTop,
     badge: 'Top',
   },
   {
     id: 'masajistas',
     title: 'Masajistas & Spa',
     subtitle: 'Masajes relajantes, sensitivos y aromaterapia en espacios privados climatizados.',
-    avatarUrl: '',
+    avatarUrl: imgMasajistas,
     badge: 'Bienestar',
   },
   {
     id: 'destacadas',
     title: 'Destacadas',
     subtitle: 'Selección verificada con atención independiente y contacto directo.',
-    avatarUrl: '',
+    avatarUrl: imgDestacadas,
   },
   {
     id: 'maduras',
     title: 'Maduras',
     subtitle: 'Elegancia, experiencia y discreción absoluta para encuentros sin apuros.',
-    avatarUrl: '',
+    avatarUrl: imgMaduras,
   },
   {
     id: 'trans',
     title: 'Trans',
     subtitle: 'Perfiles verificados con fotografía real y atención privada en el sur y Chile.',
-    avatarUrl: '',
+    avatarUrl: imgTrans,
   },
   {
     id: 'fantasias',
     title: 'Fantasías & Parejas',
     subtitle: 'Experiencias temáticas, lencería y atención cordial a parejas adultas.',
-    avatarUrl: '',
+    avatarUrl: imgFantasias,
   },
   {
     id: 'creadoras_contenido',
     title: 'Creadoras de Contenido',
     subtitle: 'Galerías privadas, suscripciones y sesiones personalizadas verificadas.',
-    avatarUrl: '',
+    avatarUrl: imgCreadoras,
     badge: 'Digital',
   },
   {
     id: 'chiloe',
     title: 'Chiloé Local',
     subtitle: 'Anunciantes presentes actualmente en Castro, Ancud, Quellón, Dalcahue y Chonchi.',
-    avatarUrl: '',
+    avatarUrl: imgChiloe,
     badge: 'Isla Grande',
   },
   {
     id: 'vina_del_mar',
     title: 'Viña del Mar & Costa',
     subtitle: 'Directorio verificado en Viña del Mar, Reñaca, Concón y Valparaíso.',
-    avatarUrl: '',
+    avatarUrl: imgVinaDelMar,
   },
   {
     id: 'videollamadas',
     title: 'Videollamadas Privadas',
     subtitle: 'Sesiones en vivo 1 a 1 con pago directo y privacidad asegurada.',
-    avatarUrl: '',
+    avatarUrl: imgVideollamadas,
     badge: 'En Vivo',
   },
   {
     id: 'venta_packs',
     title: 'Sets & Fotografía',
     subtitle: 'Colecciones exclusivas de fotografía y video creadas por anunciantes verificadas.',
-    avatarUrl: '',
+    avatarUrl: imgVentaPacks,
   },
   {
     id: 'fono_erotico',
     title: 'Fono Privado',
     subtitle: 'Llamadas de voz reservadas con atención directa en horario extendido.',
-    avatarUrl: '',
+    avatarUrl: imgFonoErotico,
   },
 ];

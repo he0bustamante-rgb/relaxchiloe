@@ -27,7 +27,7 @@ export const RelaxChileSectionsMenu: React.FC<RelaxChileSectionsMenuProps> = ({
   };
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
       {EXACT_RELAX_SECTIONS.map((sec, idx) => {
         const count = getCountForSection(sec.id);
         const indexLabel = String(idx + 1).padStart(2, '0');
@@ -37,38 +37,57 @@ export const RelaxChileSectionsMenu: React.FC<RelaxChileSectionsMenuProps> = ({
             key={sec.id}
             type="button"
             onClick={() => onSelectSection(sec.id)}
-            className="group relative text-left rounded-2xl p-5 bg-[#121014] hover:bg-[#17141A] border border-white/[0.08] hover:border-[#D4AF37]/45 transition-all duration-200 hover:-translate-y-0.5 cursor-pointer flex flex-col justify-between min-h-[148px]"
+            className="group relative overflow-hidden text-left rounded-2xl bg-[#121014] border border-white/[0.08] hover:border-[#D4AF37]/50 transition-colors duration-200 cursor-pointer flex flex-col justify-between min-h-[250px] sm:min-h-[270px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]"
           >
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <span className="font-mono text-[11px] tracking-[0.2em] text-[#D4AF37]/80 tabular-nums">
+            {/* Editorial Category Photography with object-top face preservation */}
+            {sec.avatarUrl && (
+              <img
+                src={sec.avatarUrl}
+                alt={`Colección ${sec.title} en RelaxChiloé`}
+                loading="lazy"
+                referrerPolicy="no-referrer"
+                className="absolute inset-0 w-full h-full object-cover object-top opacity-80 group-hover:opacity-95 group-hover:scale-[1.04] transition-all duration-300"
+              />
+            )}
+
+            {/* Measured dark editorial gradient scrim for crisp WCAG AA legibility */}
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-gradient-to-t from-[#09080A] via-[#09080A]/65 to-[#09080A]/20"
+            />
+
+            {/* Top Editorial Index Row */}
+            <div className="relative z-10 p-4 sm:p-5 flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-[11px] tracking-[0.2em] text-[#E5C668] tabular-nums">
                   {indexLabel}
                 </span>
                 {sec.badge && (
-                  <span className="text-[10px] uppercase tracking-[0.14em] text-[#A69F96]">
+                  <span className="text-[11px] tracking-[0.12em] text-[#F5F1EB]/85">
                     · {sec.badge}
                   </span>
                 )}
               </div>
-              <ArrowUpRight className="w-4 h-4 text-[#736D65] group-hover:text-[#D4AF37] shrink-0 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
+              <ArrowUpRight className="w-4 h-4 text-[#D6CFC6] group-hover:text-[#E5C668] shrink-0 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform duration-200" />
             </div>
 
-            <div className="mt-4">
+            {/* Bottom Content Overlay */}
+            <div className="relative z-10 p-4 sm:p-5 pt-16 mt-auto">
               <h3 className="font-editorial text-2xl font-semibold text-[#F5F1EB] group-hover:text-[#E5C668] transition-colors leading-tight">
                 {sec.title}
               </h3>
-              <p className="mt-1.5 text-xs text-[#A69F96] line-clamp-2 leading-relaxed">
+              <p className="mt-1.5 text-xs text-[#D6CFC6] line-clamp-2 leading-relaxed">
                 {sec.subtitle}
               </p>
-            </div>
 
-            <div className="mt-4 pt-3 border-t border-white/[0.06] flex items-center justify-between text-[11px] text-[#736D65] group-hover:text-[#D6CFC6] transition-colors">
-              <span className="tabular-nums">
-                {count} {count === 1 ? 'perfil activo' : 'perfiles activos'}
-              </span>
-              <span className="text-[10px] uppercase tracking-[0.16em] text-[#D4AF37]/0 group-hover:text-[#D4AF37] transition-colors">
-                Explorar
-              </span>
+              <div className="mt-3.5 pt-3 border-t border-white/[0.12] flex items-center justify-between text-[11px] text-[#D6CFC6]/85">
+                <span className="tabular-nums">
+                  {count} {count === 1 ? 'perfil activo' : 'perfiles activos'}
+                </span>
+                <span className="text-[11px] font-medium text-[#E5C668] opacity-90 group-hover:opacity-100 transition-opacity">
+                  Explorar
+                </span>
+              </div>
             </div>
           </button>
         );
