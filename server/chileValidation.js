@@ -158,6 +158,32 @@ export function detectImageMagicMime(buffer) {
 }
 
 /**
+ * Validates that an uploaded video buffer genuinely starts with MP4 (ftyp) or WebM (EBML) magic bytes.
+ */
+export function detectVideoMagicMime(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 12) return null;
+  // MP4 / ISO BMFF: bytes 4..7 == 'ftyp'
+  if (
+    buffer[4] === 0x66 &&
+    buffer[5] === 0x74 &&
+    buffer[6] === 0x79 &&
+    buffer[7] === 0x70
+  ) {
+    return { mime: 'video/mp4', ext: 'mp4' };
+  }
+  // WebM / Matroska EBML: 1A 45 DF A3
+  if (
+    buffer[0] === 0x1a &&
+    buffer[1] === 0x45 &&
+    buffer[2] === 0xdf &&
+    buffer[3] === 0xa3
+  ) {
+    return { mime: 'video/webm', ext: 'webm' };
+  }
+  return null;
+}
+
+/**
  * SSRF guard for server-configured ALERT_WEBHOOK_URL.
  */
 export function isSafeOutboundWebhookUrl(rawUrl) {

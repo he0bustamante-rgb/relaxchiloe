@@ -15,8 +15,10 @@ import { useAuth } from './contexts/AuthContext';
 import {
   recordListingView,
   recordListingWhatsAppClick,
+  SiteMediaMap,
   subscribeActiveListings,
   subscribeMyListings,
+  subscribeSiteMedia,
 } from './services/api';
 
 const ExternalAdminPortal = lazy(() =>
@@ -108,6 +110,7 @@ export default function App() {
   const [liveListings, setLiveListings] = useState<Listing[]>([]);
   const [firestoreSynced, setFirestoreSynced] = useState<boolean>(false);
   const [myListings, setMyListings] = useState<Listing[]>([]);
+  const [siteMedia, setSiteMedia] = useState<SiteMediaMap>({});
 
   const [selectedListing, setSelectedListing] = useState<Listing | null>(null);
   const [whatsAppListing, setWhatsAppListing] = useState<Listing | null>(null);
@@ -154,13 +157,17 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // Subscribe to public active listings in Firestore
+  // Subscribe to public active listings & official site media videos
   useEffect(() => {
     const unsubscribe = subscribeActiveListings((items) => {
       setLiveListings(items);
       setFirestoreSynced(true);
     });
-    return () => unsubscribe();
+    const unsubscribeMedia = subscribeSiteMedia(setSiteMedia);
+    return () => {
+      unsubscribe();
+      unsubscribeMedia();
+    };
   }, []);
 
   // Subscribe to authenticated advertiser's own listings
@@ -307,6 +314,7 @@ export default function App() {
         {currentTab === 'portal' && (
           <PortalDirectoryView
             listings={publicListings}
+            siteMedia={siteMedia}
             selectedRegion={selectedRegion}
             setSelectedRegion={setSelectedRegion}
             onSelectListing={handleSelectListing}

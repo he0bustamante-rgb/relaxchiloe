@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Search,
   ShieldCheck,
@@ -14,8 +14,12 @@ import {
   SlidersHorizontal,
   Bed,
   Sparkles,
+  Video,
+  Crown,
+  Star,
 } from 'lucide-react';
 import { CategoryType, Listing } from '../types';
+import { SiteMediaMap } from '../services/api';
 import {
   CHILE_REGIONS,
   EXACT_RELAX_SECTIONS,
@@ -26,9 +30,12 @@ import { ListingCard } from './ListingCard';
 import { RelaxChileSectionsMenu } from './RelaxChileSectionsMenu';
 import { ReportModal } from './ReportModal';
 import { PWAInstallButton } from './PWAInstallButton';
+import { StoriesStrip } from './StoriesStrip';
+import { SpotlightBanner } from './SpotlightBanner';
 
 interface PortalDirectoryViewProps {
   listings: Listing[];
+  siteMedia?: SiteMediaMap;
   selectedRegion: string;
   setSelectedRegion: (reg: string) => void;
   onSelectListing: (listing: Listing) => void;
@@ -57,6 +64,7 @@ const PAGE_SIZE = 15;
 
 export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
   listings,
+  siteMedia = {},
   selectedRegion,
   setSelectedRegion,
   onSelectListing,
@@ -68,6 +76,7 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
   favorites = [],
   onToggleFavorite,
 }) => {
+  const gallerySectionRef = useRef<HTMLDivElement | null>(null);
   const [activeView, setActiveView] = useState<'discover' | 'section' | 'categories'>('discover');
   const [selectedCategory, setSelectedCategory] = useState<CategoryType | 'todas'>('todas');
   const [searchQuery, setSearchQuery] = useState('');
@@ -77,6 +86,11 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [onlyVerified, setOnlyVerified] = useState(false);
   const [onlyAvailableToday, setOnlyAvailableToday] = useState(false);
+  const [onlyWithVideo, setOnlyWithVideo] = useState(false);
+  const [onlyNew, setOnlyNew] = useState(false);
+  const [onlyVip, setOnlyVip] = useState(false);
+  const [onlyElite, setOnlyElite] = useState(false);
+  const [onlyTop, setOnlyTop] = useState(false);
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [isLegalModalOpen, setIsLegalModalOpen] = useState(false);
   const [isGeneralReportOpen, setIsGeneralReportOpen] = useState(false);
@@ -104,6 +118,11 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
     sortBy,
     onlyVerified,
     onlyAvailableToday,
+    onlyWithVideo,
+    onlyNew,
+    onlyVip,
+    onlyElite,
+    onlyTop,
     onlyFavorites,
     searchQuery,
   ]);
@@ -122,6 +141,11 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
 
   const availableTodayCount = useMemo(
     () => listings.filter((item) => isAvailableTodayActive(item.availableTodayUntil)).length,
+    [listings]
+  );
+
+  const withVideoCount = useMemo(
+    () => listings.filter((item) => Boolean(item.videoUrl)).length,
     [listings]
   );
 
@@ -178,6 +202,21 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
       if (modalityFilter === 'delivery' && !item.doesHomeDelivery) return false;
       if (onlyVerified && !item.isVerified) return false;
       if (onlyAvailableToday && !isAvailableTodayActive(item.availableTodayUntil)) return false;
+      if (onlyWithVideo && !item.videoUrl) return false;
+      if (onlyNew) {
+        const publishedMs = item.publishedAt ? Date.parse(item.publishedAt) : 0;
+        const fourteenDaysMs = 14 * 24 * 60 * 60 * 1000;
+        if (!publishedMs || Date.now() - publishedMs > fourteenDaysMs) return false;
+      }
+      if (onlyVip && !item.isVIP && item.tier !== 'vip' && item.category !== 'destacadas_vip') {
+        return false;
+      }
+      if (onlyElite && !item.isElite && item.tier !== 'elite' && item.category !== 'elite') {
+        return false;
+      }
+      if (onlyTop && !item.isTop && item.tier !== 'top' && item.category !== 'destacadas_top') {
+        return false;
+      }
       if (onlyFavorites && !favorites.includes(item.id)) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
@@ -199,7 +238,7 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
     return [...filtered].sort((a, b) => {
       if (sortBy === 'price_asc') return (a.hourlyRateCLP || 0) - (b.hourlyRateCLP || 0);
       if (sortBy === 'price_desc') return (b.hourlyRateCLP || 0) - (a.hourlyRateCLP || 0);
-      if (sortBy === 'recent') {
+      if (sortBy === 'recent' || onlyNew) {
         return (
           (b.publishedAt || '').localeCompare(a.publishedAt || '') ||
           (b.bumpedAt || 0) - (a.bumpedAt || 0)
@@ -221,6 +260,11 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
     sortBy,
     onlyVerified,
     onlyAvailableToday,
+    onlyWithVideo,
+    onlyNew,
+    onlyVip,
+    onlyElite,
+    onlyTop,
     onlyFavorites,
     searchQuery,
     favorites,
@@ -260,8 +304,26 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
     setSortBy('featured');
     setOnlyVerified(false);
     setOnlyAvailableToday(false);
+    setOnlyWithVideo(false);
+    setOnlyNew(false);
+    setOnlyVip(false);
+    setOnlyElite(false);
+    setOnlyTop(false);
     setOnlyFavorites(false);
     setActiveView('discover');
+  };
+
+  const handleFilterWithVideo = () => {
+    setSelectedCategory('todas');
+    setActiveView('discover');
+    setOnlyWithVideo(true);
+    setOnlyNew(false);
+    setOnlyVip(false);
+    setOnlyElite(false);
+    setOnlyTop(false);
+    setOnlyAvailableToday(false);
+    setOnlyFavorites(false);
+    gallerySectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   return (
@@ -343,6 +405,32 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
           </div>
         </div>
       </section>
+
+      {/* ===================================================================== */}
+      {/* STORIES CHILOÉ 9:16 (IMMEDIATELY BELOW COMPACT HEADER)                */}
+      {/* ===================================================================== */}
+      <StoriesStrip
+        listings={listings}
+        siteMedia={siteMedia}
+        onSelectListing={onSelectListing}
+        onWhatsAppClick={onWhatsAppClick}
+        onOpenPublish={onOpenPublish}
+        onOpenMotels={onOpenMotels}
+      />
+
+      {/* ===================================================================== */}
+      {/* CINEMATIC SPOTLIGHT VIP CAROUSEL (IMMEDIATELY BELOW STORIES)          */}
+      {/* ===================================================================== */}
+      <SpotlightBanner
+        listings={listings}
+        siteMedia={siteMedia}
+        onSelectListing={onSelectListing}
+        onWhatsAppClick={onWhatsAppClick}
+        onOpenPublish={onOpenPublish}
+        onOpenMotels={onOpenMotels}
+        onSelectCategory={handleSelectSectionFromGallery}
+        onFilterWithVideo={handleFilterWithVideo}
+      />
 
       {/* ===================================================================== */}
       {/* CHILOÉ 8-COMMUNE QUICK GEOGRAPHIC BAR WITH LIVE COUNTERS              */}
@@ -438,7 +526,10 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
       {/* ===================================================================== */}
       {/* MAIN PHOTO-FIRST GALLERY AREA                                         */}
       {/* ===================================================================== */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7 space-y-10">
+      <div
+        ref={gallerySectionRef}
+        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7 space-y-10"
+      >
         {/* ------------------------------------------------------------------- */}
         {/* STAGE A: LAUNCH MODE (0 LIVE PROFILES -> FOUNDER BANNER + 14 MOSAIC)*/}
         {/* ------------------------------------------------------------------- */}
@@ -490,49 +581,28 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
               </div>
             </section>
           ) : (
-            <section className="space-y-5">
-              {/* Aspirational Sober Callout for Founding Verified Advertisers */}
-              <div className="rounded-2xl bg-[#131115] border border-[#D4AF37]/30 px-4 py-3.5 sm:px-6 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-start sm:items-center gap-3 min-w-0">
-                  <Sparkles className="w-4 h-4 text-[#D4AF37] shrink-0 mt-0.5 sm:mt-0" />
-                  <p className="text-xs sm:text-sm text-[#E5DFD7] leading-snug">
-                    <strong className="text-[#F5F1EB]">Apertura Oficial en Chiloé:</strong>{' '}
-                    Convocatoria abierta para primeras anunciantes verificadas con E-KYC y
-                    fotografía real.
+            <section className="space-y-4">
+              {/* 14 Official Collections 3:4 Editorial Photo Mosaic (Above the Fold) */}
+              <div className="flex items-baseline justify-between gap-3">
+                <div>
+                  <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#F5F1EB]">
+                    Colecciones Oficiales
+                  </h2>
+                  <p className="text-xs text-[#A69F96] mt-0.5">
+                    14 especialidades verificadas · Castro, Ancud, Quellón y Chile
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={onOpenPublish}
-                  className="px-4 py-2 rounded-lg bg-[#D4AF37] hover:bg-[#E5C668] text-[#09080A] text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors self-start sm:self-center"
-                >
-                  Postular Cupo Fundadora
-                </button>
+                <span className="font-mono text-[11px] text-[#A69F96] tabular-nums shrink-0">
+                  01 — 14
+                </span>
               </div>
 
-              {/* 14 Official Collections 3:4 Editorial Photo Mosaic (Above the Fold) */}
-              <div className="space-y-4">
-                <div className="flex items-baseline justify-between gap-3">
-                  <div>
-                    <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#F5F1EB]">
-                      Colecciones Oficiales
-                    </h2>
-                    <p className="text-xs text-[#A69F96] mt-0.5">
-                      14 especialidades verificadas · Castro, Ancud, Quellón y Chile
-                    </p>
-                  </div>
-                  <span className="font-mono text-[11px] text-[#A69F96] tabular-nums shrink-0">
-                    01 — 14
-                  </span>
-                </div>
-
-                <RelaxChileSectionsMenu
-                  onSelectSection={handleSelectSectionFromGallery}
-                  listings={listings}
-                  mode="launch"
-                  prioritizeFirstFour={true}
-                />
-              </div>
+              <RelaxChileSectionsMenu
+                onSelectSection={handleSelectSectionFromGallery}
+                listings={listings}
+                mode="launch"
+                prioritizeFirstFour={true}
+              />
             </section>
           )
         ) : (
@@ -540,9 +610,37 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
           /* STAGE B: LIVE DIRECTORY MODE (HIGH-DENSITY 2/3/4/5 PHOTO GRID)      */
           /* ------------------------------------------------------------------- */
           <>
-            {/* Compact Filter Toolbar */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
-              <div className="flex items-center gap-2 flex-wrap">
+            {/* Compact High-Engagement Filter Toolbar */}
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
+              <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-1 lg:pb-0">
+                <button
+                  type="button"
+                  onClick={() => setOnlyWithVideo(!onlyWithVideo)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
+                    onlyWithVideo
+                      ? 'bg-[#D4AF37]/20 border-[#D4AF37]/60 text-[#E5C668]'
+                      : 'bg-[#131115] border-white/[0.08] text-[#D6CFC6] hover:text-white'
+                  }`}
+                >
+                  <Video className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span>
+                    Con Video{withVideoCount > 0 ? ` (${withVideoCount})` : ''}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setOnlyNew(!onlyNew)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
+                    onlyNew
+                      ? 'bg-[#D4AF37]/20 border-[#D4AF37]/60 text-[#E5C668]'
+                      : 'bg-[#131115] border-white/[0.08] text-[#D6CFC6] hover:text-white'
+                  }`}
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span>Nuevas</span>
+                </button>
+
                 <button
                   type="button"
                   onClick={() => setOnlyAvailableToday(!onlyAvailableToday)}
@@ -554,8 +652,46 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
                 >
                   <Clock className="w-3.5 h-3.5" />
                   <span>
-                    Hoy{availableTodayCount > 0 ? ` (${availableTodayCount})` : ''}
+                    Disponible hoy{availableTodayCount > 0 ? ` (${availableTodayCount})` : ''}
                   </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setOnlyVip(!onlyVip)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
+                    onlyVip
+                      ? 'bg-[#D4AF37]/20 border-[#D4AF37]/60 text-[#E5C668]'
+                      : 'bg-[#131115] border-white/[0.08] text-[#A69F96] hover:text-white'
+                  }`}
+                >
+                  <Crown className="w-3.5 h-3.5" />
+                  <span>VIP</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setOnlyElite(!onlyElite)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
+                    onlyElite
+                      ? 'bg-[#9F1239]/25 border-[#D4AF37]/60 text-[#E5C668]'
+                      : 'bg-[#131115] border-white/[0.08] text-[#A69F96] hover:text-white'
+                  }`}
+                >
+                  <Star className="w-3.5 h-3.5" />
+                  <span>Elite</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setOnlyTop(!onlyTop)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
+                    onlyTop
+                      ? 'bg-[#D4AF37]/20 border-[#D4AF37]/60 text-[#E5C668]'
+                      : 'bg-[#131115] border-white/[0.08] text-[#A69F96] hover:text-white'
+                  }`}
+                >
+                  <span>Top</span>
                 </button>
 
                 <button

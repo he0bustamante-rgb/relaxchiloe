@@ -87,6 +87,8 @@ export interface Listing {
   description: string;
   photos: string[];
   thumbPhotos?: string[];
+  videoUrl?: string;
+  videoStoragePath?: string;
   phone: string;
   whatsapp: string;
   hourlyRateCLP: number;

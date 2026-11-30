@@ -1,4 +1,8 @@
 import heroChiloeLounge from '../assets/images/hero_chiloe_lounge_1795522612954.jpg';
+import motelPalafitoSuite from '../assets/images/motel_palafito_suite_1795525526972.jpg';
+import storyFoundersPortrait from '../assets/images/portrait_catalina_bloom_1795525523425.jpg';
+import storyChiloeVipPortrait from '../assets/images/portrait_giselle_caribe_1795525523917.jpg';
+import spotlightFoundersPortrait from '../assets/images/portrait_nicole_1795525523920.jpg';
 import imgElite from '../assets/images/editorial_vip_portrait_1_1795522613446.jpg';
 import imgDestacadasVip from '../assets/images/editorial_vip_portrait_2_1795522613155.jpg';
 import imgDestacadasTop from '../assets/images/editorial_vip_portrait_3_1795522611881.jpg';
@@ -16,6 +20,10 @@ import imgFonoErotico from '../assets/images/portrait_fono_intima_1795525522152.
 import { PricingPlan, RegionData, RelaxChileSection } from '../types';
 
 export const HERO_BANNER_IMAGE = heroChiloeLounge;
+export const MOTEL_SUITE_IMAGE = motelPalafitoSuite;
+export const STORY_FOUNDERS_IMAGE = storyFoundersPortrait;
+export const STORY_CHILOE_VIP_IMAGE = storyChiloeVipPortrait;
+export const SPOTLIGHT_FOUNDERS_IMAGE = spotlightFoundersPortrait;
 
 export const CHILE_REGIONS: RegionData[] = [
   {

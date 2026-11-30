@@ -55,6 +55,8 @@ db.exec(`
     description TEXT NOT NULL,
     photosJson TEXT NOT NULL DEFAULT '[]',
     thumbPhotosJson TEXT,
+    videoUrl TEXT,
+    videoStoragePath TEXT,
     phone TEXT NOT NULL,
     whatsapp TEXT NOT NULL,
     hourlyRateCLP INTEGER NOT NULL DEFAULT 0,
@@ -150,6 +152,14 @@ db.exec(`
     updatedAt INTEGER NOT NULL
   );
 
+  CREATE TABLE IF NOT EXISTS site_media_slots (
+    slotKey TEXT PRIMARY KEY,
+    videoUrl TEXT NOT NULL,
+    storagePath TEXT NOT NULL,
+    updatedBy TEXT,
+    updatedAt INTEGER NOT NULL
+  );
+
   CREATE TABLE IF NOT EXISTS motels (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -231,6 +241,20 @@ db.exec(`
     createdAt INTEGER NOT NULL
   );
 `);
+
+// Idempotent column migration for existing SQLite databases
+const listingColumns = new Set(
+  db
+    .prepare('PRAGMA table_info(listings)')
+    .all()
+    .map((c) => c.name)
+);
+if (!listingColumns.has('videoUrl')) {
+  db.exec('ALTER TABLE listings ADD COLUMN videoUrl TEXT');
+}
+if (!listingColumns.has('videoStoragePath')) {
+  db.exec('ALTER TABLE listings ADD COLUMN videoStoragePath TEXT');
+}
 
 export function parseJsonSafe(str, fallback) {
   if (!str || typeof str !== 'string') return fallback;
@@ -340,6 +364,8 @@ export function mapListingRow(row) {
     description: row.description,
     photos: parseJsonSafe(row.photosJson, []),
     thumbPhotos: row.thumbPhotosJson ? parseJsonSafe(row.thumbPhotosJson, undefined) : undefined,
+    videoUrl: row.videoUrl || undefined,
+    videoStoragePath: row.videoStoragePath || undefined,
     phone: row.phone,
     whatsapp: row.whatsapp,
     hourlyRateCLP: Number(row.hourlyRateCLP) || 0,

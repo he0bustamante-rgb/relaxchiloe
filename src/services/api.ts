@@ -51,7 +51,8 @@ type RefreshChannel =
   | 'adminStories'
   | 'admins'
   | 'reviews'
-  | 'forumReplies';
+  | 'forumReplies'
+  | 'siteMedia';
 
 const channelListeners = new Map<RefreshChannel, Set<() => void>>();
 
@@ -210,6 +211,89 @@ export async function uploadPublicFile(
   return res.url;
 }
 
+export async function uploadPublicVideoFile(
+  file: File,
+  options: { targetId: string }
+): Promise<{ url: string; storagePath: string }> {
+  const formData = new FormData();
+  formData.append('file', file, file.name || 'clip.mp4');
+  formData.append('targetId', sanitizeId(options.targetId));
+
+  const res = await apiRequest<{ url: string; storagePath: string }>('/api/uploads/video', {
+    method: 'POST',
+    body: formData,
+  });
+  return { url: res.url, storagePath: res.storagePath };
+}
+
+export type SiteMediaSlotKey =
+  | 'slide_1_vip'
+  | 'slide_2_motels'
+  | 'slide_3_masajes'
+  | 'slide_4_video'
+  | 'story_founders'
+  | 'story_chiloe_vip'
+  | 'story_motels'
+  | 'story_elite'
+  | 'story_masajes'
+  | 'story_video';
+
+export interface SiteMediaSlotEntry {
+  videoUrl: string;
+  updatedAt: number;
+}
+
+export type SiteMediaMap = Partial<Record<SiteMediaSlotKey, SiteMediaSlotEntry>>;
+
+export async function getSiteMedia(): Promise<SiteMediaMap> {
+  const res = await apiRequest<{ slots: SiteMediaMap }>('/api/site-media');
+  return res.slots || {};
+}
+
+export function subscribeSiteMedia(onData: (slots: SiteMediaMap) => void): () => void {
+  return createLiveSubscription('siteMedia', getSiteMedia, onData, 30000);
+}
+
+export async function uploadAdminSiteMediaVideo(
+  slotKey: SiteMediaSlotKey,
+  file: File
+): Promise<{ slotKey: SiteMediaSlotKey; videoUrl: string; updatedAt: number }> {
+  const formData = new FormData();
+  formData.append('file', file, file.name || `${slotKey}.mp4`);
+  const res = await apiRequest<{ slotKey: SiteMediaSlotKey; videoUrl: string; updatedAt: number }>(
+    `/api/admin/site-media/${sanitizeId(slotKey)}`,
+    {
+      method: 'POST',
+      body: formData,
+    }
+  );
+  notifyChannels('siteMedia', 'adminLogs');
+  return res;
+}
+
+export async function deleteAdminSiteMediaVideo(slotKey: SiteMediaSlotKey): Promise<void> {
+  await apiRequest(`/api/admin/site-media/${sanitizeId(slotKey)}`, {
+    method: 'DELETE',
+  });
+  notifyChannels('siteMedia', 'adminLogs');
+}
+
+export async function updateListingVideo(
+  listingId: string,
+  payload: { videoUrl: string | null; videoStoragePath: string | null }
+): Promise<{ ok: boolean; videoUrl: string | null; videoStoragePath: string | null }> {
+  const res = await apiRequest<{
+    ok: boolean;
+    videoUrl: string | null;
+    videoStoragePath: string | null;
+  }>(`/api/listings/${sanitizeId(listingId)}/video`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+  notifyChannels('listings', 'myListings', 'adminListings');
+  return res;
+}
+
 export async function uploadKycFile(
   blob: Blob,
   options: { listingId: string; kind: string }
@@ -307,6 +391,8 @@ export interface PublishAdInput {
   description: string;
   photos: string[];
   thumbPhotos?: string[];
+  videoUrl?: string;
+  videoStoragePath?: string;
   phone: string;
   whatsapp: string;
   hourlyRateCLP: number;

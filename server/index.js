@@ -34,6 +34,7 @@ import {
   clampString,
   detectDoxxingContent,
   detectImageMagicMime,
+  detectVideoMagicMime,
   formatChileDateTime,
   formatChileanRut,
   generateSafeId,
@@ -51,12 +52,27 @@ const UPLOADS_ROOT = path.join(ROOT_DIR, 'uploads');
 const PUBLIC_UPLOADS_DIR = path.join(UPLOADS_ROOT, 'public');
 const PUBLIC_LISTINGS_DIR = path.join(PUBLIC_UPLOADS_DIR, 'listings');
 const PUBLIC_MOTELS_DIR = path.join(PUBLIC_UPLOADS_DIR, 'motels');
+const PUBLIC_SITE_MEDIA_DIR = path.join(PUBLIC_UPLOADS_DIR, 'site-media');
 const PRIVATE_KYC_DIR = path.join(UPLOADS_ROOT, 'private', 'kyc');
 const DIST_DIR = path.join(ROOT_DIR, 'dist');
 
 fs.mkdirSync(PUBLIC_LISTINGS_DIR, { recursive: true });
 fs.mkdirSync(PUBLIC_MOTELS_DIR, { recursive: true });
+fs.mkdirSync(PUBLIC_SITE_MEDIA_DIR, { recursive: true });
 fs.mkdirSync(PRIVATE_KYC_DIR, { recursive: true });
+
+const ALLOWED_SITE_MEDIA_SLOTS = new Set([
+  'slide_1_vip',
+  'slide_2_motels',
+  'slide_3_masajes',
+  'slide_4_video',
+  'story_founders',
+  'story_chiloe_vip',
+  'story_motels',
+  'story_elite',
+  'story_masajes',
+  'story_video',
+]);
 
 // Keep JWT signing key exclusively in process.env with a cryptographically strong ephemeral fallback
 const JWT_SECRET =
@@ -186,6 +202,30 @@ const uploadMiddleware = multer({
       cb(null, true);
     } else {
       cb(new Error('Formato de imagen no permitido. Solo WebP, JPEG o PNG (máx. 5 MB).'));
+    }
+  },
+});
+
+const videoUploadMiddleware = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (['video/mp4', 'video/webm'].includes(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Formato de video no permitido. Solo MP4 o WebM (máx. 10 MB).'));
+    }
+  },
+});
+
+const adminHeroVideoUploadMiddleware = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 12 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (['video/mp4', 'video/webm'].includes(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Formato de video no permitido. Solo MP4 o WebM (máx. 12 MB).'));
     }
   },
 });
@@ -504,6 +544,197 @@ export function createApp({ serveProductionStatic = process.env.NODE_ENV === 'pr
     });
   });
 
+  app.post('/api/uploads/video', requireAuth, (req, res) => {
+    videoUploadMiddleware.single('file')(req, res, (err) => {
+      if (err) {
+        res.status(400).json({ error: err.message || 'Error al subir el video corto.' });
+        return;
+      }
+      if (!req.file || !req.file.buffer) {
+        res.status(400).json({ error: 'No se recibió ningún archivo de video.' });
+        return;
+      }
+
+      const detected = detectVideoMagicMime(req.file.buffer);
+      if (!detected) {
+        res.status(400).json({
+          error: 'El archivo no corresponde a un video MP4 o WebM válido (máx. 10 MB).',
+        });
+        return;
+      }
+
+      const targetId = sanitizeId(req.body?.targetId || generateSafeId('ad'));
+      if (!targetId) {
+        res.status(400).json({ error: 'Identificador de anuncio inválido.' });
+        return;
+      }
+
+      const existingListing = db.prepare('SELECT ownerId FROM listings WHERE id = ?').get(targetId);
+      if (existingListing && existingListing.ownerId !== req.user.uid && !req.user.isAdmin) {
+        res.status(403).json({ error: 'No tienes permisos para subir video en este anuncio.' });
+        return;
+      }
+
+      const folderPath = safeResolveWithin(PUBLIC_LISTINGS_DIR, targetId);
+      if (!folderPath) {
+        res.status(400).json({ error: 'Ruta de destino inválida.' });
+        return;
+      }
+
+      fs.mkdirSync(folderPath, { recursive: true });
+      const fileName = sanitizeFileName(
+        `clip_${Date.now()}_${crypto.randomBytes(3).toString('hex')}.${detected.ext}`
+      );
+      const finalPath = safeResolveWithin(folderPath, fileName);
+      if (!finalPath) {
+        res.status(400).json({ error: 'Nombre de archivo inválido.' });
+        return;
+      }
+
+      fs.writeFileSync(finalPath, req.file.buffer);
+      const urlPath = `/uploads/public/listings/${targetId}/${fileName}`;
+      const storagePath = `public/listings/${targetId}/${fileName}`;
+
+      res.status(201).json({ url: urlPath, storagePath, fileName, targetId });
+    });
+  });
+
+  // ===========================================================================
+  // SITE MEDIA HERO / BANNER / STORY VIDEO SLOTS (PUBLIC READ + ADMIN WRITE)
+  // ===========================================================================
+  app.get('/api/site-media', (_req, res) => {
+    const rows = db.prepare('SELECT slotKey, videoUrl, updatedAt FROM site_media_slots').all();
+    const slots = {};
+    for (const row of rows) {
+      if (
+        ALLOWED_SITE_MEDIA_SLOTS.has(row.slotKey) &&
+        typeof row.videoUrl === 'string' &&
+        row.videoUrl.startsWith('/uploads/public/site-media/')
+      ) {
+        slots[row.slotKey] = {
+          videoUrl: row.videoUrl,
+          updatedAt: row.updatedAt,
+        };
+      }
+    }
+    res.json({ slots });
+  });
+
+  app.post('/api/admin/site-media/:slotKey', requireAdmin, (req, res) => {
+    const slotKey = sanitizeId(req.params.slotKey);
+    if (!ALLOWED_SITE_MEDIA_SLOTS.has(slotKey)) {
+      res.status(400).json({ error: 'Espacio de video de portada inválido.' });
+      return;
+    }
+
+    adminHeroVideoUploadMiddleware.single('file')(req, res, (err) => {
+      if (err) {
+        res.status(400).json({ error: err.message || 'Error al subir el video de portada.' });
+        return;
+      }
+      if (!req.file || !req.file.buffer) {
+        res.status(400).json({ error: 'No se recibió ningún archivo de video.' });
+        return;
+      }
+
+      const detected = detectVideoMagicMime(req.file.buffer);
+      if (!detected) {
+        res.status(400).json({
+          error: 'El archivo no es un video MP4 o WebM válido (máx. 12 MB).',
+        });
+        return;
+      }
+
+      const existing = db
+        .prepare('SELECT storagePath FROM site_media_slots WHERE slotKey = ?')
+        .get(slotKey);
+
+      const fileName = sanitizeFileName(
+        `${slotKey}_${Date.now()}_${crypto.randomBytes(3).toString('hex')}.${detected.ext}`
+      );
+      const finalPath = safeResolveWithin(PUBLIC_SITE_MEDIA_DIR, fileName);
+      if (!finalPath) {
+        res.status(400).json({ error: 'Ruta de destino inválida.' });
+        return;
+      }
+
+      fs.writeFileSync(finalPath, req.file.buffer);
+
+      // Clean up previous file for this slot if present
+      if (existing?.storagePath) {
+        const prevName = path.basename(existing.storagePath);
+        const prevPath = safeResolveWithin(PUBLIC_SITE_MEDIA_DIR, prevName);
+        if (prevPath && prevPath !== finalPath) {
+          try {
+            fs.rmSync(prevPath, { force: true });
+          } catch {
+            // Ignore missing file
+          }
+        }
+      }
+
+      const urlPath = `/uploads/public/site-media/${fileName}`;
+      const storagePath = `public/site-media/${fileName}`;
+      const now = Date.now();
+
+      db.prepare(
+        `INSERT INTO site_media_slots (slotKey, videoUrl, storagePath, updatedBy, updatedAt)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(slotKey) DO UPDATE SET
+           videoUrl = excluded.videoUrl,
+           storagePath = excluded.storagePath,
+           updatedBy = excluded.updatedBy,
+           updatedAt = excluded.updatedAt`
+      ).run(slotKey, urlPath, storagePath, req.user.email, now);
+
+      writeSecurityLogEntry(
+        req.user.uid,
+        req.user.email,
+        'Video de Portada Actualizado',
+        'success',
+        `Se cargó video MP4/WebM en espacio "${slotKey}" (${fileName}).`
+      );
+
+      res.status(201).json({ slotKey, videoUrl: urlPath, updatedAt: now });
+    });
+  });
+
+  app.delete('/api/admin/site-media/:slotKey', requireAdmin, (req, res) => {
+    const slotKey = sanitizeId(req.params.slotKey);
+    if (!ALLOWED_SITE_MEDIA_SLOTS.has(slotKey)) {
+      res.status(400).json({ error: 'Espacio de video inválido.' });
+      return;
+    }
+
+    const existing = db
+      .prepare('SELECT storagePath FROM site_media_slots WHERE slotKey = ?')
+      .get(slotKey);
+
+    if (existing?.storagePath) {
+      const prevName = path.basename(existing.storagePath);
+      const prevPath = safeResolveWithin(PUBLIC_SITE_MEDIA_DIR, prevName);
+      if (prevPath) {
+        try {
+          fs.rmSync(prevPath, { force: true });
+        } catch {
+          // Ignore missing file
+        }
+      }
+    }
+
+    db.prepare('DELETE FROM site_media_slots WHERE slotKey = ?').run(slotKey);
+
+    writeSecurityLogEntry(
+      req.user.uid,
+      req.user.email,
+      'Video de Portada Restaurado',
+      'info',
+      `Se quitó el video del espacio "${slotKey}" (restaurado a fotografía editorial).`
+    );
+
+    res.json({ ok: true });
+  });
+
   app.post('/api/uploads/kyc', requireAuth, (req, res) => {
     uploadMiddleware.single('file')(req, res, (err) => {
       if (err) {
@@ -671,16 +902,25 @@ export function createApp({ serveProductionStatic = process.env.NODE_ENV === 'pr
     const now = Date.now();
     const todayIso = new Date(now).toISOString().split('T')[0];
 
+    const rawVideoUrl = typeof input.videoUrl === 'string' ? clampString(input.videoUrl, 300) : '';
+    const safeVideoUrl = rawVideoUrl.startsWith('/uploads/public/listings/') ? rawVideoUrl : null;
+    const rawVideoStoragePath =
+      typeof input.videoStoragePath === 'string' ? clampString(input.videoStoragePath, 300) : '';
+    const safeVideoStoragePath =
+      safeVideoUrl && rawVideoStoragePath.startsWith('public/listings/')
+        ? rawVideoStoragePath
+        : null;
+
     const tx = db.transaction(() => {
       db.prepare(
         `INSERT INTO listings (
           id, ownerId, name, age, birthDate, category, tier, tagsJson, providerType, region, comuna,
-          title, description, photosJson, thumbPhotosJson, phone, whatsapp, hourlyRateCLP, halfHourRateCLP,
+          title, description, photosJson, thumbPhotosJson, videoUrl, videoStoragePath, phone, whatsapp, hourlyRateCLP, halfHourRateCLP,
           servicesJson, nationality, includesPlace, doesHomeDelivery, isVerified, isVIP, isTop, isElite,
           planId, viewsCount, whatsappClicks, rating, reviewsCount, schedule, publishedAt, status, createdAt, updatedAt
         ) VALUES (
           ?, ?, ?, ?, ?, ?, 'standard', ?, ?, ?, ?,
-          ?, ?, ?, ?, ?, ?, ?, ?,
+          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
           ?, ?, ?, ?, 0, 0, 0, 0,
           ?, 0, 0, 5.0, 0, ?, ?, 'pending', ?, ?
         )`
@@ -699,6 +939,8 @@ export function createApp({ serveProductionStatic = process.env.NODE_ENV === 'pr
         description,
         JSON.stringify(photos),
         thumbPhotos ? JSON.stringify(thumbPhotos) : null,
+        safeVideoUrl,
+        safeVideoStoragePath,
         clampString(input.phone || '+56 9 0000 0000', 30),
         cleanWhatsapp.length >= 6 ? cleanWhatsapp : '56900000000',
         Math.min(5000000, Math.max(0, Math.round(Number(input.hourlyRateCLP) || 0))),
@@ -800,6 +1042,63 @@ export function createApp({ serveProductionStatic = process.env.NODE_ENV === 'pr
     );
 
     res.json({ ok: true, queuedForModeration });
+  });
+
+  // Update or remove optional short presentation video on an advertiser's own listing
+  app.patch('/api/listings/:id/video', requireAuth, (req, res) => {
+    const id = sanitizeId(req.params.id);
+    const existingRow = db
+      .prepare('SELECT ownerId, videoUrl, videoStoragePath FROM listings WHERE id = ?')
+      .get(id);
+    if (!existingRow) {
+      res.status(404).json({ error: 'Anuncio no encontrado.' });
+      return;
+    }
+    if (existingRow.ownerId !== req.user.uid && !req.user.isAdmin) {
+      res.status(403).json({ error: 'No tienes permisos para modificar el video de este anuncio.' });
+      return;
+    }
+
+    const incomingUrl = typeof req.body?.videoUrl === 'string' ? req.body.videoUrl.trim() : null;
+    const incomingPath =
+      typeof req.body?.videoStoragePath === 'string' ? req.body.videoStoragePath.trim() : null;
+
+    let nextVideoUrl = null;
+    let nextStoragePath = null;
+
+    if (incomingUrl) {
+      const expectedPrefix = `/uploads/public/listings/${id}/`;
+      if (!incomingUrl.startsWith(expectedPrefix) || incomingUrl.includes('..')) {
+        res.status(400).json({
+          error: 'Solo se permiten videos subidos directamente a RelaxChiloé (no enlaces externos).',
+        });
+        return;
+      }
+      nextVideoUrl = clampString(incomingUrl, 300);
+      nextStoragePath =
+        incomingPath && incomingPath.startsWith(`public/listings/${id}/`) && !incomingPath.includes('..')
+          ? clampString(incomingPath, 300)
+          : `public/listings/${id}/${path.basename(nextVideoUrl)}`;
+    }
+
+    // Delete previous video file if replaced or removed
+    if (existingRow.videoUrl && existingRow.videoUrl !== nextVideoUrl) {
+      const oldFileName = path.basename(existingRow.videoUrl);
+      const oldFullPath = safeResolveWithin(PUBLIC_LISTINGS_DIR, id, oldFileName);
+      if (oldFullPath) {
+        try {
+          fs.rmSync(oldFullPath, { force: true });
+        } catch {
+          // Ignore missing file
+        }
+      }
+    }
+
+    db.prepare(
+      'UPDATE listings SET videoUrl = ?, videoStoragePath = ?, updatedAt = ? WHERE id = ?'
+    ).run(nextVideoUrl, nextStoragePath, Date.now(), id);
+
+    res.json({ ok: true, videoUrl: nextVideoUrl, videoStoragePath: nextStoragePath });
   });
 
   app.patch('/api/listings/:id/available-today', requireAuth, (req, res) => {

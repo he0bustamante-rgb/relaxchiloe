@@ -34,6 +34,7 @@ import {
   EyeOff,
   UserPlus,
   Mail,
+  Film,
 } from 'lucide-react';
 import {
   AdminRecord,
@@ -47,6 +48,7 @@ import {
 } from '../types';
 import { ArchitectureView } from './ArchitectureView';
 import { BusinessCalculatorView } from './BusinessCalculatorView';
+import { AdminSiteMediaManager } from './AdminSiteMediaManager';
 import { useAuth } from '../contexts/AuthContext';
 import { validateChileanRut } from '../utils/chileValidation';
 import { processImageForUpload, uploadBlobWithFallback } from '../utils/imageCompression';
@@ -111,6 +113,7 @@ const PLAN_LABELS: Record<string, string> = {
 
 type AdminTab =
   | 'moderation'
+  | 'media'
   | 'reports'
   | 'motels'
   | 'community'
@@ -944,6 +947,12 @@ export const ExternalAdminPortal: React.FC<ExternalAdminPortalProps> = ({ onExit
               label: `E-KYC & Anuncios (${adminListings.length})`,
               badge: pendingListings.length + pendingEditListings.length + pendingRenewalListings.length,
               icon: Shield,
+            },
+            {
+              id: 'media' as AdminTab,
+              label: 'Video Hero & Banners',
+              badge: 0,
+              icon: Film,
             },
             {
               id: 'reports' as AdminTab,
@@ -2349,6 +2358,11 @@ export const ExternalAdminPortal: React.FC<ExternalAdminPortalProps> = ({ onExit
             </div>
           </div>
         )}
+
+        {/* =============================================================== */}
+        {/* VIDEO HERO, BANNERS DE PORTADA & STORIES OFICIALES              */}
+        {/* =============================================================== */}
+        {activeTab === 'media' && <AdminSiteMediaManager onNotify={showToast} />}
       </main>
     </div>
   );

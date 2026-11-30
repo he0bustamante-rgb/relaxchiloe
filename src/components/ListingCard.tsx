@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Heart, PhoneCall, ShieldCheck } from 'lucide-react';
+import { Heart, PhoneCall, Play, ShieldCheck } from 'lucide-react';
 import { Listing } from '../types';
 import { isAvailableTodayActive } from '../utils/chileValidation';
 
@@ -21,6 +21,7 @@ export const ListingCard: React.FC<ListingCardProps> = ({
   priority = false,
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
 
   const formatPrice = () => {
     if (listing.hourlyRateCLP > 0) {
@@ -37,9 +38,19 @@ export const ListingCard: React.FC<ListingCardProps> = ({
   };
 
   const isAvailableNow = isAvailableTodayActive(listing.availableTodayUntil);
+  const hasVideo = Boolean(listing.videoUrl);
+  const isVipOrElite = Boolean(
+    listing.isVIP || listing.isElite || listing.tier === 'vip' || listing.tier === 'elite'
+  );
 
-  // Strict max 1 priority top-left badge: HOY > ELITE > VIP > TOP
-  const priorityBadge: { label: string; className: string } | null = isAvailableNow
+  // Strict max 1 priority top-left badge: Video > HOY > ELITE > VIP > TOP
+  const priorityBadge: { label: string; isVideo?: boolean; className: string } | null = hasVideo
+    ? {
+        label: 'Video',
+        isVideo: true,
+        className: 'bg-[#09080A]/85 border-[#D4AF37]/65 text-[#E5C668]',
+      }
+    : isAvailableNow
     ? {
         label: 'HOY',
         className: 'bg-emerald-950/85 border-emerald-400/45 text-emerald-300',
@@ -67,6 +78,8 @@ export const ListingCard: React.FC<ListingCardProps> = ({
   return (
     <article
       onClick={() => onSelect(listing)}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
       role="button"
       tabIndex={0}
       onKeyDown={(e) => {
@@ -76,12 +89,12 @@ export const ListingCard: React.FC<ListingCardProps> = ({
         }
       }}
       className={`group relative aspect-[3/4] w-full rounded-xl sm:rounded-2xl overflow-hidden bg-[#131115] border transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] ${
-        listing.isVIP || listing.isElite
+        isVipOrElite
           ? 'border-[#D4AF37]/40 hover:border-[#D4AF37]/80'
           : 'border-white/[0.08] hover:border-[#D4AF37]/45'
       }`}
     >
-      {/* Full-bleed 3:4 Portrait Photography */}
+      {/* Full-bleed 3:4 Portrait Photography (with subtle Ken Burns on VIP/Elite) */}
       {primaryPhoto && !imgFailed ? (
         <img
           src={primaryPhoto}
@@ -90,7 +103,11 @@ export const ListingCard: React.FC<ListingCardProps> = ({
           loading={priority ? 'eager' : 'lazy'}
           fetchPriority={priority ? 'high' : 'auto'}
           onError={() => setImgFailed(true)}
-          className="absolute inset-0 w-full h-full object-cover object-top group-hover:scale-[1.04] transition-transform duration-300 ease-out"
+          className={`absolute inset-0 w-full h-full object-cover object-top transition-transform duration-300 ease-out ${
+            isVipOrElite && !hasVideo
+              ? 'animate-ken-burns-card'
+              : 'group-hover:scale-[1.04]'
+          }`}
         />
       ) : (
         <div className="absolute inset-0 bg-gradient-to-br from-[#1F1B24] via-[#131115] to-[#09080A] flex flex-col items-center justify-center p-4 text-center">
@@ -101,10 +118,23 @@ export const ListingCard: React.FC<ListingCardProps> = ({
         </div>
       )}
 
+      {/* Desktop Hover Silent Video Loop Preview */}
+      {hasVideo && isHovered && (
+        <video
+          src={listing.videoUrl}
+          poster={primaryPhoto}
+          autoPlay
+          muted
+          loop
+          playsInline
+          className="hidden sm:block absolute inset-0 w-full h-full object-cover object-top z-[1]"
+        />
+      )}
+
       {/* Measured Scrim for Crisp WCAG AA Contrast on ~165px Mobile Cards */}
       <div
         aria-hidden="true"
-        className="absolute inset-0 bg-gradient-to-t from-[#09080A] via-[#09080A]/40 to-[#09080A]/15 pointer-events-none"
+        className="absolute inset-0 z-[2] bg-gradient-to-t from-[#09080A] via-[#09080A]/40 to-[#09080A]/15 pointer-events-none"
       />
 
       {/* Top Row: Max 1 Priority Badge (Left) + Discreet Favorite (Right) */}
@@ -112,9 +142,10 @@ export const ListingCard: React.FC<ListingCardProps> = ({
         <div>
           {priorityBadge && (
             <span
-              className={`inline-block px-2 py-0.5 rounded text-[10px] font-semibold tracking-[0.14em] uppercase backdrop-blur-md border ${priorityBadge.className}`}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold tracking-[0.14em] uppercase backdrop-blur-md border ${priorityBadge.className}`}
             >
-              {priorityBadge.label}
+              {priorityBadge.isVideo && <Play className="w-2.5 h-2.5 fill-current shrink-0" />}
+              <span>{priorityBadge.label}</span>
             </span>
           )}
         </div>
@@ -139,7 +170,7 @@ export const ListingCard: React.FC<ListingCardProps> = ({
         )}
       </div>
 
-      {/* Desktop-Only Hover Quick WhatsApp Button (hidden on mobile to prevent scroll mis-taps) */}
+      {/* Desktop-Only Hover Quick WhatsApp Button */}
       <button
         type="button"
         onClick={(e) => {

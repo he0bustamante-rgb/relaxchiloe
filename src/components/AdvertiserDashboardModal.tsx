@@ -19,6 +19,7 @@ import {
   FileCheck,
   UserCheck,
   Receipt,
+  Video,
 } from 'lucide-react';
 import { Listing } from '../types';
 import {
@@ -27,7 +28,9 @@ import {
   submitPlanRenewalRequest,
   toggleOwnerAvailableToday,
   toggleOwnerListingPause,
+  updateListingVideo,
   updateOwnerListingSafeAndPending,
+  uploadPublicVideoFile,
 } from '../services/api';
 import {
   formatRemainingHours,
@@ -69,8 +72,10 @@ export const AdvertiserDashboardModal: React.FC<AdvertiserDashboardModalProps> =
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [videoBusyId, setVideoBusyId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
+  const videoInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   // Rejected E-KYC resubmission state
   const [resubmitListing, setResubmitListing] = useState<Listing | null>(null);
@@ -226,11 +231,53 @@ export const AdvertiserDashboardModal: React.FC<AdvertiserDashboardModalProps> =
     try {
       await deleteListingById(item.id, true, item.ownerId);
       setConfirmDeleteId(null);
-      onNotify('Anuncio eliminado y expediente E-KYC + fotos purgados conforme a derechos ARCOP.');
+      onNotify('Anuncio eliminado y expediente E-KYC + fotos/video purgados conforme a derechos ARCOP.');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'No se pudo eliminar el anuncio.');
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const handleUploadListingVideo = async (item: Listing, files: FileList | null) => {
+    const file = files?.[0];
+    if (!file) return;
+    if (!['video/mp4', 'video/webm'].includes(file.type)) {
+      onNotify('Solo se permiten clips cortos en formato MP4 o WebM.');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      onNotify('El video supera el máximo permitido de 10 MB (ideal: 5 a 15 segundos).');
+      return;
+    }
+    setVideoBusyId(item.id);
+    try {
+      const uploaded = await uploadPublicVideoFile(file, { targetId: item.id });
+      await updateListingVideo(item.id, {
+        videoUrl: uploaded.url,
+        videoStoragePath: uploaded.storagePath,
+      });
+      onNotify(
+        item.status === 'active'
+          ? `Video de presentación activado para ${item.name} (Portada, Cinta Viva, Stories y filtro Con Video).`
+          : `Video guardado en ${item.name}. Se mostrará públicamente cuando aprueben tu E-KYC.`
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'No se pudo subir el video corto.');
+    } finally {
+      setVideoBusyId(null);
+    }
+  };
+
+  const handleRemoveListingVideo = async (item: Listing) => {
+    setVideoBusyId(item.id);
+    try {
+      await updateListingVideo(item.id, { videoUrl: null, videoStoragePath: null });
+      onNotify(`Video quitado de ${item.name}.`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'No se pudo quitar el video.');
+    } finally {
+      setVideoBusyId(null);
     }
   };
 
@@ -950,6 +997,84 @@ export const AdvertiserDashboardModal: React.FC<AdvertiserDashboardModalProps> =
                           title="Eliminar anuncio y purgar datos E-KYC (Derecho ARCOP)"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Direct Short Presentation Video Manager (5-15s · MP4/WebM · Max 10 MB) */}
+                  <div className="pt-2.5 border-t border-white/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {item.videoUrl ? (
+                        <div className="w-10 h-12 rounded-md overflow-hidden bg-black border border-[#D4AF37]/50 shrink-0">
+                          <video
+                            src={item.videoUrl}
+                            poster={item.thumbPhotos?.[0] || item.photos[0]}
+                            autoPlay
+                            muted
+                            loop
+                            playsInline
+                            className="w-full h-full object-cover object-top"
+                          />
+                        </div>
+                      ) : (
+                        <div className="w-9 h-9 rounded-lg bg-[#D4AF37]/10 border border-[#D4AF37]/30 flex items-center justify-center text-[#D4AF37] shrink-0">
+                          <Video className="w-4 h-4" />
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium text-[#F5F1EB] flex items-center gap-1.5">
+                          <span>
+                            {item.videoUrl
+                              ? 'Video de Presentación Activo (▶ VIDEO)'
+                              : 'Video Corto de Presentación (5–15 seg)'}
+                          </span>
+                        </p>
+                        <p className="text-[11px] text-[#A69F96] truncate">
+                          {item.videoUrl
+                            ? 'Visible en tarjeta, Cinta Continua, Stories 9:16 y filtro Con Video'
+                            : 'MP4 / WebM desde tu celular (máx. 10 MB) · Se purga al eliminar perfil (ARCOP)'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <input
+                        ref={(el) => {
+                          videoInputRefs.current[item.id] = el;
+                        }}
+                        type="file"
+                        accept="video/mp4,video/webm"
+                        className="hidden"
+                        onChange={(e) => {
+                          handleUploadListingVideo(item, e.target.files);
+                          if (e.target) e.target.value = '';
+                        }}
+                      />
+                      <button
+                        type="button"
+                        disabled={videoBusyId === item.id}
+                        onClick={() => videoInputRefs.current[item.id]?.click()}
+                        className="px-3 py-1.5 rounded-lg bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 text-[#E5C668] border border-[#D4AF37]/40 text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>
+                          {videoBusyId === item.id
+                            ? 'Subiendo...'
+                            : item.videoUrl
+                            ? 'Cambiar Video'
+                            : 'Subir Video'}
+                        </span>
+                      </button>
+
+                      {item.videoUrl && (
+                        <button
+                          type="button"
+                          disabled={videoBusyId === item.id}
+                          onClick={() => handleRemoveListingVideo(item)}
+                          className="px-2.5 py-1.5 rounded-lg bg-[#1A171D] hover:bg-rose-900/50 text-[#A69F96] hover:text-rose-200 border border-white/10 text-xs cursor-pointer disabled:opacity-50"
+                        >
+                          Quitar
                         </button>
                       )}
                     </div>

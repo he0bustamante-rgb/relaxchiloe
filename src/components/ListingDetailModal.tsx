@@ -19,6 +19,7 @@ import {
   Flag,
   Reply,
   Bed,
+  Play,
 } from 'lucide-react';
 import { AdReport, Listing, Review } from '../types';
 import { useAuth } from '../contexts/AuthContext';
@@ -52,6 +53,7 @@ export const ListingDetailModal: React.FC<ListingDetailModalProps> = ({
   const { user, openAuthModal } = useAuth();
 
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
+  const [showVideo, setShowVideo] = useState(false);
   const [activeTab, setActiveTab] = useState<'info' | 'reviews'>('info');
   const [copiedLink, setCopiedLink] = useState(false);
 
@@ -81,6 +83,7 @@ export const ListingDetailModal: React.FC<ListingDetailModalProps> = ({
 
   useEffect(() => {
     setActivePhotoIndex(0);
+    setShowVideo(false);
     setActiveTab('info');
     setIsReportOpen(false);
     setReportTargetType('listing');
@@ -307,16 +310,29 @@ export const ListingDetailModal: React.FC<ListingDetailModalProps> = ({
             onTouchEnd={handleTouchEnd}
             className="relative flex-1 min-h-[380px] md:min-h-[480px] flex items-center justify-center bg-black select-none"
           >
-            <img
-              src={listing.photos[activePhotoIndex] || listing.photos[0]}
-              alt={`${listing.name} foto ${activePhotoIndex + 1}`}
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover object-top max-h-[540px]"
-            />
+            {showVideo && listing.videoUrl ? (
+              <video
+                src={listing.videoUrl}
+                poster={listing.photos[0]}
+                controls
+                autoPlay
+                muted
+                loop
+                playsInline
+                className="w-full h-full object-cover max-h-[540px] bg-black"
+              />
+            ) : (
+              <img
+                src={listing.photos[activePhotoIndex] || listing.photos[0]}
+                alt={`${listing.name} foto ${activePhotoIndex + 1}`}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover object-top max-h-[540px]"
+              />
+            )}
 
             <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#09080A]/85 to-transparent pointer-events-none" />
 
-            {listing.photos.length > 1 && (
+            {!showVideo && listing.photos.length > 1 && (
               <>
                 <button
                   onClick={goPrevPhoto}
@@ -336,6 +352,17 @@ export const ListingDetailModal: React.FC<ListingDetailModalProps> = ({
                   {activePhotoIndex + 1} / {listing.photos.length}
                 </span>
               </>
+            )}
+
+            {listing.videoUrl && !showVideo && (
+              <button
+                type="button"
+                onClick={() => setShowVideo(true)}
+                className="absolute bottom-3 left-3 px-3 py-1.5 rounded-lg bg-[#09080A]/85 hover:bg-[#D4AF37] text-[#E5C668] hover:text-[#09080A] border border-[#D4AF37]/50 backdrop-blur-md text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                <span>Ver Video</span>
+              </button>
             )}
 
             {/* Clean Top Editorial Label */}
@@ -365,14 +392,31 @@ export const ListingDetailModal: React.FC<ListingDetailModalProps> = ({
             )}
           </div>
 
-          {listing.photos.length > 1 && (
+          {(listing.photos.length > 1 || Boolean(listing.videoUrl)) && (
             <div className="p-3 bg-[#09080A] border-t border-white/[0.08] flex items-center gap-2 overflow-x-auto">
+              {listing.videoUrl && (
+                <button
+                  type="button"
+                  onClick={() => setShowVideo(true)}
+                  className={`relative w-14 h-14 sm:w-16 sm:h-16 rounded-lg overflow-hidden shrink-0 border-2 transition-all cursor-pointer flex flex-col items-center justify-center gap-0.5 bg-[#131115] ${
+                    showVideo
+                      ? 'border-[#D4AF37] text-[#E5C668]'
+                      : 'border-white/15 text-[#D6CFC6] hover:border-[#D4AF37]/60'
+                  }`}
+                >
+                  <Play className="w-4 h-4 fill-current" />
+                  <span className="text-[9px] font-semibold uppercase tracking-wider">Video</span>
+                </button>
+              )}
               {listing.photos.map((photo, idx) => (
                 <button
                   key={idx}
-                  onClick={() => setActivePhotoIndex(idx)}
+                  onClick={() => {
+                    setShowVideo(false);
+                    setActivePhotoIndex(idx);
+                  }}
                   className={`relative w-14 h-14 sm:w-16 sm:h-16 rounded-lg overflow-hidden shrink-0 border-2 transition-all cursor-pointer ${
-                    activePhotoIndex === idx
+                    !showVideo && activePhotoIndex === idx
                       ? 'border-[#D4AF37] opacity-100'
                       : 'border-white/10 opacity-60 hover:opacity-100'
                   }`}

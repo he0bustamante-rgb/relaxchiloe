@@ -15,6 +15,7 @@ import {
   AlertTriangle,
   Receipt,
   UserCheck,
+  Video,
 } from 'lucide-react';
 import {
   CHILE_REGIONS,
@@ -35,7 +36,7 @@ import {
   isAdultBirthDate,
   validateChileanRut,
 } from '../utils/chileValidation';
-import { createListingWithKyc } from '../services/api';
+import { createListingWithKyc, uploadPublicVideoFile } from '../services/api';
 
 interface PublishModalProps {
   isOpen: boolean;
@@ -58,6 +59,15 @@ interface StagedKycDoc {
   dataUrl: string;
   mimeType: string;
 }
+
+interface StagedVideo {
+  file: File;
+  previewUrl: string;
+  sizeMB: string;
+}
+
+const MAX_VIDEO_BYTES = 10 * 1024 * 1024;
+const ALLOWED_VIDEO_TYPES = ['video/mp4', 'video/webm'];
 
 const SERVICE_OPTIONS = [
   'Masaje Relajante',
@@ -105,10 +115,12 @@ export const PublishModal: React.FC<PublishModalProps> = ({
   const [hourlyRateCLP, setHourlyRateCLP] = useState<number>(50000);
   const [halfHourRateCLP, setHalfHourRateCLP] = useState<number>(35000);
   const [stagedPhotos, setStagedPhotos] = useState<StagedPhoto[]>([]);
+  const [stagedVideo, setStagedVideo] = useState<StagedVideo | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isProcessingPhotos, setIsProcessingPhotos] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const videoInputRef = useRef<HTMLInputElement>(null);
   const idFrontInputRef = useRef<HTMLInputElement>(null);
   const idBackInputRef = useRef<HTMLInputElement>(null);
   const selfieInputRef = useRef<HTMLInputElement>(null);
@@ -158,6 +170,10 @@ export const PublishModal: React.FC<PublishModalProps> = ({
     setHourlyRateCLP(50000);
     setHalfHourRateCLP(35000);
     setStagedPhotos([]);
+    setStagedVideo((prev) => {
+      if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
+      return null;
+    });
     setSelectedPlanId('basic');
     setIncludesPlace(true);
     setDoesHomeDelivery(false);
@@ -191,6 +207,14 @@ export const PublishModal: React.FC<PublishModalProps> = ({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, submitting, submittedDone, onClose]);
+
+  useEffect(() => {
+    return () => {
+      if (stagedVideo?.previewUrl) {
+        URL.revokeObjectURL(stagedVideo.previewUrl);
+      }
+    };
+  }, [stagedVideo?.previewUrl]);
 
   if (!isOpen) return null;
 
@@ -293,6 +317,36 @@ export const PublishModal: React.FC<PublishModalProps> = ({
     });
   };
 
+  const handleVideoFile = (files: FileList | null) => {
+    const file = files?.[0];
+    if (!file) return;
+    setFormError(null);
+    if (!ALLOWED_VIDEO_TYPES.includes(file.type)) {
+      setFormError('Formato de video no permitido. Sube un clip corto en formato MP4 o WebM.');
+      return;
+    }
+    if (file.size > MAX_VIDEO_BYTES) {
+      setFormError('El video supera el máximo permitido de 10 MB (recomendado: 5 a 15 segundos).');
+      return;
+    }
+    const previewUrl = URL.createObjectURL(file);
+    setStagedVideo((prev) => {
+      if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
+      return {
+        file,
+        previewUrl,
+        sizeMB: (file.size / (1024 * 1024)).toFixed(1),
+      };
+    });
+  };
+
+  const handleRemoveVideo = () => {
+    setStagedVideo((prev) => {
+      if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
+      return null;
+    });
+  };
+
   const goToStep2 = () => {
     setFormError(null);
     if (name.trim().length < 2) {
@@ -386,6 +440,17 @@ export const PublishModal: React.FC<PublishModalProps> = ({
         finalThumbPhotos.push(thumbUrl);
       }
 
+      let finalVideoUrl: string | undefined;
+      let finalVideoStoragePath: string | undefined;
+      if (stagedVideo) {
+        setUploadStatusText('Subiendo video corto de presentación (MP4/WebM)...');
+        const uploadedVideo = await uploadPublicVideoFile(stagedVideo.file, {
+          targetId: listingId,
+        });
+        finalVideoUrl = uploadedVideo.url;
+        finalVideoStoragePath = uploadedVideo.storagePath;
+      }
+
       setUploadStatusText('Resguardando expediente E-KYC privado...');
       const frontUrl = await uploadBlobWithFallback(
         `private/kyc/${user.uid}/${listingId}/id_front.webp`,
@@ -429,6 +494,8 @@ export const PublishModal: React.FC<PublishModalProps> = ({
         description: description.trim(),
         photos: finalPhotos,
         thumbPhotos: finalThumbPhotos,
+        videoUrl: finalVideoUrl,
+        videoStoragePath: finalVideoStoragePath,
         phone: phone.trim(),
         whatsapp: whatsapp.replace(/\D/g, '') || phone.replace(/\D/g, ''),
         hourlyRateCLP: Number(hourlyRateCLP) || 50000,
@@ -918,6 +985,95 @@ export const PublishModal: React.FC<PublishModalProps> = ({
                           </button>
                         )}
                       </div>
+                    )}
+                  </div>
+
+                  {/* Optional Short Presentation Video Uploader (5-15s, MP4/WebM, max 8 MB) */}
+                  <div className="space-y-2.5 pt-2 border-t border-white/[0.08]">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="flex items-center gap-2 text-xs font-medium text-[#F5F1EB]">
+                        <Video className="w-4 h-4 text-[#D4AF37]" />
+                        Video de Presentación (Opcional · 5 a 15 seg)
+                      </label>
+                      <span className="text-[11px] text-[#A69F96] font-mono tabular-nums">
+                        MP4 / WebM · Máx. 10 MB
+                      </span>
+                    </div>
+
+                    <input
+                      ref={videoInputRef}
+                      type="file"
+                      accept="video/mp4,video/webm"
+                      onChange={(e) => {
+                        handleVideoFile(e.target.files);
+                        if (e.target) e.target.value = '';
+                      }}
+                      className="hidden"
+                    />
+
+                    {stagedVideo ? (
+                      <div className="rounded-xl border border-[#D4AF37]/40 bg-[#09080A] p-3 flex flex-col sm:flex-row items-start sm:items-center gap-3">
+                        <div className="w-24 aspect-[9/16] sm:w-20 sm:aspect-[3/4] rounded-lg overflow-hidden bg-black border border-white/10 shrink-0">
+                          <video
+                            src={stagedVideo.previewUrl}
+                            autoPlay
+                            muted
+                            loop
+                            playsInline
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                        <div className="flex-1 min-w-0 space-y-1">
+                          <p className="text-xs font-semibold text-[#E5C668] truncate">
+                            {stagedVideo.file.name}
+                          </p>
+                          <p className="text-[11px] text-[#A69F96] font-mono tabular-nums">
+                            {stagedVideo.sizeMB} MB · Activará insignia «▶ Video», Stories 9:16 y
+                            vista previa en portada
+                          </p>
+                          <div className="flex items-center gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => videoInputRef.current?.click()}
+                              className="px-2.5 py-1 rounded-lg bg-[#1A171D] hover:bg-white/10 text-[11px] text-[#F5F1EB] border border-white/10 cursor-pointer"
+                            >
+                              Cambiar video
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleRemoveVideo}
+                              className="px-2.5 py-1 rounded-lg bg-rose-950/60 hover:bg-rose-800/70 text-[11px] text-rose-200 border border-rose-500/30 inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              Quitar
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => videoInputRef.current?.click()}
+                        className="w-full rounded-xl border border-dashed border-white/15 hover:border-[#D4AF37]/60 bg-[#09080A]/60 px-4 py-3.5 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-9 h-9 rounded-lg bg-[#D4AF37]/10 border border-[#D4AF37]/30 flex items-center justify-center text-[#D4AF37] shrink-0">
+                            <Video className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-medium text-[#F5F1EB]">
+                              Adjuntar clip vertical o retrato corto (opcional)
+                            </p>
+                            <p className="text-[11px] text-[#A69F96] truncate">
+                              Aumenta clics en Stories 9:16 y filtro «Con Video» · Se elimina al
+                              dar de baja el perfil (ARCOP)
+                            </p>
+                          </div>
+                        </div>
+                        <span className="text-[11px] font-semibold text-[#E5C668] shrink-0">
+                          Subir clip
+                        </span>
+                      </button>
                     )}
                   </div>
 
