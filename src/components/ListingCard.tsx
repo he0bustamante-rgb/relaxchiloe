@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Clock, Heart, PhoneCall, ShieldCheck, Star } from 'lucide-react';
+import { Heart, PhoneCall, ShieldCheck } from 'lucide-react';
 import { Listing } from '../types';
 import { isAvailableTodayActive } from '../utils/chileValidation';
 
@@ -9,6 +9,7 @@ interface ListingCardProps {
   onWhatsAppClick: (listing: Listing) => void;
   isFavorite?: boolean;
   onToggleFavorite?: (id: string) => void;
+  priority?: boolean;
 }
 
 export const ListingCard: React.FC<ListingCardProps> = ({
@@ -17,173 +18,166 @@ export const ListingCard: React.FC<ListingCardProps> = ({
   onWhatsAppClick,
   isFavorite,
   onToggleFavorite,
+  priority = false,
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
 
-  const formatCLP = (amount: number) => {
-    return new Intl.NumberFormat('es-CL', {
-      style: 'currency',
-      currency: 'CLP',
-      maximumFractionDigits: 0,
-    }).format(amount);
+  const formatPrice = () => {
+    if (listing.hourlyRateCLP > 0) {
+      return new Intl.NumberFormat('es-CL', {
+        style: 'currency',
+        currency: 'CLP',
+        maximumFractionDigits: 0,
+      }).format(listing.hourlyRateCLP);
+    }
+    if (listing.rateUSD && listing.rateUSD > 0) {
+      return `USD $${listing.rateUSD}`;
+    }
+    return 'Consultar';
   };
 
   const isAvailableNow = isAvailableTodayActive(listing.availableTodayUntil);
 
-  const statusTag = listing.isVIP
-    ? listing.isVerified
-      ? 'VIP · E-KYC'
-      : 'Destacada VIP'
-    : listing.isVerified
-    ? 'Verificada E-KYC'
+  // Strict max 1 priority top-left badge: HOY > ELITE > VIP > TOP
+  const priorityBadge: { label: string; className: string } | null = isAvailableNow
+    ? {
+        label: 'HOY',
+        className: 'bg-emerald-950/85 border-emerald-400/45 text-emerald-300',
+      }
+    : listing.isElite || listing.tier === 'elite' || listing.category === 'elite'
+    ? {
+        label: 'ELITE',
+        className: 'bg-[#09080A]/85 border-[#D4AF37]/60 text-[#E5C668]',
+      }
+    : listing.isVIP || listing.tier === 'vip'
+    ? {
+        label: 'VIP',
+        className: 'bg-[#09080A]/85 border-[#D4AF37]/50 text-[#D4AF37]',
+      }
+    : listing.isTop || listing.tier === 'top'
+    ? {
+        label: 'TOP',
+        className: 'bg-[#09080A]/85 border-white/25 text-[#F5F1EB]',
+      }
     : null;
 
   const primaryPhoto = listing.thumbPhotos?.[0] || listing.photos[0];
+  const shortComuna = listing.comuna.replace(/\s*\(.*?\)\s*/g, '').trim();
 
   return (
     <article
-      className={`group relative bg-[#131115] rounded-2xl overflow-hidden border transition-all duration-200 hover:-translate-y-0.5 flex flex-col ${
-        listing.isVIP
-          ? 'border-[#D4AF37]/35 hover:border-[#D4AF37]/70'
-          : 'border-white/[0.08] hover:border-white/[0.2]'
+      onClick={() => onSelect(listing)}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onSelect(listing);
+        }
+      }}
+      className={`group relative aspect-[3/4] w-full rounded-xl sm:rounded-2xl overflow-hidden bg-[#131115] border transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] ${
+        listing.isVIP || listing.isElite
+          ? 'border-[#D4AF37]/40 hover:border-[#D4AF37]/80'
+          : 'border-white/[0.08] hover:border-[#D4AF37]/45'
       }`}
     >
-      {/* Editorial 3:4 Portrait Frame */}
+      {/* Full-bleed 3:4 Portrait Photography */}
+      {primaryPhoto && !imgFailed ? (
+        <img
+          src={primaryPhoto}
+          alt={`${listing.name}, ${listing.age} años en ${listing.comuna}`}
+          referrerPolicy="no-referrer"
+          loading={priority ? 'eager' : 'lazy'}
+          fetchPriority={priority ? 'high' : 'auto'}
+          onError={() => setImgFailed(true)}
+          className="absolute inset-0 w-full h-full object-cover object-top group-hover:scale-[1.04] transition-transform duration-300 ease-out"
+        />
+      ) : (
+        <div className="absolute inset-0 bg-gradient-to-br from-[#1F1B24] via-[#131115] to-[#09080A] flex flex-col items-center justify-center p-4 text-center">
+          <span className="font-editorial text-4xl text-[#D4AF37]/70 mb-1">
+            {listing.name.charAt(0)}
+          </span>
+          <span className="text-xs text-[#A69F96] truncate max-w-full">{listing.name}</span>
+        </div>
+      )}
+
+      {/* Measured Scrim for Crisp WCAG AA Contrast on ~165px Mobile Cards */}
       <div
-        className="relative aspect-[3/4] w-full overflow-hidden bg-[#1A171D] cursor-pointer"
-        onClick={() => onSelect(listing)}
-      >
-        {primaryPhoto && !imgFailed ? (
-          <img
-            src={primaryPhoto}
-            alt={`${listing.name} en ${listing.comuna}`}
-            referrerPolicy="no-referrer"
-            onError={() => setImgFailed(true)}
-            className="w-full h-full object-cover object-top group-hover:scale-[1.03] transition-transform duration-500 ease-out"
-            loading="lazy"
-          />
-        ) : (
-          <div className="w-full h-full bg-gradient-to-br from-[#1F1B24] via-[#131115] to-[#09080A] flex flex-col items-center justify-center p-6 text-center">
-            <span className="font-editorial text-4xl text-[#D4AF37]/70 mb-2">
-              {listing.name.charAt(0)}
+        aria-hidden="true"
+        className="absolute inset-0 bg-gradient-to-t from-[#09080A] via-[#09080A]/40 to-[#09080A]/15 pointer-events-none"
+      />
+
+      {/* Top Row: Max 1 Priority Badge (Left) + Discreet Favorite (Right) */}
+      <div className="absolute top-2.5 inset-x-2.5 z-10 flex items-center justify-between gap-2">
+        <div>
+          {priorityBadge && (
+            <span
+              className={`inline-block px-2 py-0.5 rounded text-[10px] font-semibold tracking-[0.14em] uppercase backdrop-blur-md border ${priorityBadge.className}`}
+            >
+              {priorityBadge.label}
             </span>
-            <span className="text-xs text-[#A69F96]">{listing.name}</span>
-          </div>
-        )}
+          )}
+        </div>
 
-        {/* Measured Scrim for Crisp Typography Legibility */}
-        <div className="absolute inset-0 bg-gradient-to-t from-[#09080A] via-[#09080A]/25 to-transparent pointer-events-none" />
-
-        {/* Single Refined Editorial Top Label (Zero Badge Sandwich) */}
-        {(statusTag || isAvailableNow) && (
-          <div className="absolute top-3.5 left-3.5 z-10 px-2.5 py-1 rounded bg-[#09080A]/80 backdrop-blur-md border border-white/[0.1] flex items-center gap-1.5 text-[11px] font-medium tracking-wide text-[#E5C668]">
-            {isAvailableNow ? (
-              <>
-                <Clock className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span className="text-emerald-300">Disponible hoy</span>
-              </>
-            ) : (
-              <>
-                {listing.isVerified && <ShieldCheck className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />}
-                <span>{statusTag}</span>
-              </>
-            )}
-          </div>
-        )}
-
-        {/* Clean Favorite Toggle */}
         {onToggleFavorite && (
           <button
+            type="button"
             onClick={(e) => {
               e.stopPropagation();
               onToggleFavorite(listing.id);
             }}
-            className={`absolute top-3.5 right-3.5 z-20 w-9 h-9 rounded-full backdrop-blur-md border flex items-center justify-center transition-colors cursor-pointer ${
+            className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full backdrop-blur-md border flex items-center justify-center transition-colors cursor-pointer ${
               isFavorite
                 ? 'bg-[#9F1239] border-[#BE123C] text-white'
-                : 'bg-[#09080A]/65 border-white/15 text-white/80 hover:text-white hover:bg-[#09080A]/85'
+                : 'bg-[#09080A]/65 border-white/15 text-white/85 hover:text-white hover:bg-[#09080A]/90'
             }`}
             aria-label={isFavorite ? 'Quitar de Favoritas' : 'Guardar en Favoritas'}
             title={isFavorite ? 'Quitar de Favoritas' : 'Guardar en Favoritas'}
           >
-            <Heart className={`w-4 h-4 ${isFavorite ? 'fill-white' : ''}`} />
+            <Heart className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${isFavorite ? 'fill-white' : ''}`} />
           </button>
         )}
-
-        {/* Name & Quiet Metadata Overlay on Scrim */}
-        <div className="absolute bottom-3.5 inset-x-4 z-10">
-          <h3 className="font-editorial text-2xl font-semibold text-[#F5F1EB] leading-tight group-hover:text-[#E5C668] transition-colors">
-            {listing.name}{' '}
-            <span className="font-['Plus_Jakarta_Sans',sans-serif] text-xs font-normal text-[#D6CFC6]">
-              {listing.age} años
-            </span>
-          </h3>
-          <div className="mt-1 flex items-center gap-2 text-xs text-[#D6CFC6]">
-            <span className="truncate">{listing.comuna}</span>
-            <span aria-hidden="true" className="text-white/30">
-              ·
-            </span>
-            <span className="inline-flex items-center gap-1 text-[#E5C668] tabular-nums">
-              <Star className="w-3 h-3 fill-[#D4AF37] text-[#D4AF37]" />
-              {listing.rating.toFixed(1)}
-            </span>
-            <span aria-hidden="true" className="text-white/30">
-              ·
-            </span>
-            <span className="tabular-nums">{listing.photos.length} fotos</span>
-          </div>
-        </div>
       </div>
 
-      {/* Clean Editorial Details Body */}
-      <div className="p-4 flex-1 flex flex-col justify-between gap-4">
-        <div className="space-y-2">
-          <p
-            onClick={() => onSelect(listing)}
-            className="text-[13px] text-[#E5DFD7] line-clamp-2 leading-relaxed cursor-pointer hover:text-white transition-colors"
-          >
-            {listing.title}
-          </p>
+      {/* Desktop-Only Hover Quick WhatsApp Button (hidden on mobile to prevent scroll mis-taps) */}
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onWhatsAppClick(listing);
+        }}
+        title="Contactar vía WhatsApp"
+        aria-label={`Contactar a ${listing.name} por WhatsApp`}
+        className="hidden sm:flex items-center gap-1.5 absolute bottom-[62px] right-3 z-20 px-2.5 py-1.5 rounded-lg bg-emerald-600/95 hover:bg-emerald-500 text-white text-[11px] font-semibold shadow-lg opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-200 cursor-pointer"
+      >
+        <PhoneCall className="w-3.5 h-3.5 shrink-0" />
+        <span>WhatsApp</span>
+      </button>
 
-          <p className="text-xs text-[#A69F96] line-clamp-1">
-            {listing.services.slice(0, 3).join(' · ')}
-            {listing.services.length > 3 ? ` · +${listing.services.length - 3}` : ''}
-          </p>
+      {/* Bottom 2-Line Editorial Metadata Overlay */}
+      <div className="absolute bottom-0 inset-x-0 z-10 p-2.5 sm:p-3.5 space-y-0.5">
+        {/* Line 1: Name + Age + Verified E-KYC Icon */}
+        <div className="flex items-center gap-1.5 min-w-0">
+          <h3 className="font-editorial text-lg sm:text-[21px] font-semibold text-[#F5F1EB] group-hover:text-[#E5C668] transition-colors leading-tight truncate">
+            {listing.name}
+          </h3>
+          <span className="font-mono text-[11px] sm:text-xs text-[#D6CFC6] tabular-nums shrink-0">
+            {listing.age}
+          </span>
+          {listing.isVerified && (
+            <ShieldCheck
+              className="w-3.5 h-3.5 text-[#D4AF37] shrink-0"
+              aria-label="Verificada E-KYC"
+            />
+          )}
         </div>
 
-        {/* Pricing + Direct Actions */}
-        <div className="pt-3.5 border-t border-white/[0.08] flex items-center justify-between gap-2">
-          <div>
-            <span className="text-[11px] text-[#A69F96] block">Tarifa por hora</span>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-[15px] font-semibold text-[#F5F1EB] font-mono tabular-nums">
-                {formatCLP(listing.hourlyRateCLP)}
-              </span>
-              {listing.rateUSD && (
-                <span className="text-[11px] text-[#D4AF37] font-mono tabular-nums">
-                  USD ${listing.rateUSD}
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              onClick={() => onSelect(listing)}
-              className="px-3 py-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-[#F5F1EB] text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Ver ficha
-            </button>
-
-            <button
-              onClick={() => onWhatsAppClick(listing)}
-              title="Contactar vía WhatsApp"
-              className="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <PhoneCall className="w-3.5 h-3.5" />
-              <span>WhatsApp</span>
-            </button>
-          </div>
+        {/* Line 2: Comuna + 1h Rate CLP/USD */}
+        <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs">
+          <span className="text-[#D6CFC6] truncate">{shortComuna}</span>
+          <span className="font-mono font-semibold text-[#E5C668] tabular-nums shrink-0">
+            {formatPrice()}
+          </span>
         </div>
       </div>
     </article>

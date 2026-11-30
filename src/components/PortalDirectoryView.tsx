@@ -12,6 +12,8 @@ import {
   MapPin,
   Flag,
   SlidersHorizontal,
+  Bed,
+  Sparkles,
 } from 'lucide-react';
 import { CategoryType, Listing } from '../types';
 import {
@@ -40,18 +42,6 @@ interface PortalDirectoryViewProps {
   onOpenDeployGuide?: () => void;
 }
 
-const FEATURED_FILTER_TABS: Array<{ id: CategoryType | 'todas'; label: string }> = [
-  { id: 'todas', label: 'Portada VIP' },
-  { id: 'elite', label: 'Elite' },
-  { id: 'destacadas_vip', label: 'Destacadas VIP' },
-  { id: 'destacadas_top', label: 'Top' },
-  { id: 'creadoras_contenido', label: 'Creadoras' },
-  { id: 'masajistas', label: 'Masajistas' },
-  { id: 'chiloe', label: 'Chiloé Local' },
-  { id: 'maduras', label: 'Maduras' },
-  { id: 'trans', label: 'Trans' },
-];
-
 const CHILOE_QUICK_COMMUNES = [
   { label: 'Castro', match: 'castro' },
   { label: 'Ancud', match: 'ancud' },
@@ -63,7 +53,7 @@ const CHILOE_QUICK_COMMUNES = [
   { label: 'Achao', match: 'achao' },
 ];
 
-const PAGE_SIZE = 9;
+const PAGE_SIZE = 15;
 
 export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
   listings,
@@ -90,6 +80,8 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [isLegalModalOpen, setIsLegalModalOpen] = useState(false);
   const [isGeneralReportOpen, setIsGeneralReportOpen] = useState(false);
+
+  const hasLiveProfiles = listings.length > 0;
 
   // Escape dismissal for LegalModal
   useEffect(() => {
@@ -208,7 +200,10 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
       if (sortBy === 'price_asc') return (a.hourlyRateCLP || 0) - (b.hourlyRateCLP || 0);
       if (sortBy === 'price_desc') return (b.hourlyRateCLP || 0) - (a.hourlyRateCLP || 0);
       if (sortBy === 'recent') {
-        return (b.publishedAt || '').localeCompare(a.publishedAt || '') || (b.bumpedAt || 0) - (a.bumpedAt || 0);
+        return (
+          (b.publishedAt || '').localeCompare(a.publishedAt || '') ||
+          (b.bumpedAt || 0) - (a.bumpedAt || 0)
+        );
       }
       const aAvail = isAvailableTodayActive(a.availableTodayUntil) ? 1 : 0;
       const bAvail = isAvailableTodayActive(b.availableTodayUntil) ? 1 : 0;
@@ -266,12 +261,13 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
     setOnlyVerified(false);
     setOnlyAvailableToday(false);
     setOnlyFavorites(false);
+    setActiveView('discover');
   };
 
   return (
     <div className="pb-24 md:pb-16">
       {/* ===================================================================== */}
-      {/* SECTION 1: FULL-BLEED ATMOSPHERIC EDITORIAL HERO                      */}
+      {/* SECTION 1: ULTRA-COMPACT EDITORIAL HEADER (PHOTOS VISIBLE IMMEDIATELY)*/}
       {/* ===================================================================== */}
       <section className="relative overflow-hidden border-b border-white/[0.08]">
         <div className="absolute inset-0">
@@ -280,99 +276,80 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
             alt="Salón nocturno frente al fiordo de Castro, Chiloé"
             referrerPolicy="no-referrer"
             fetchPriority="high"
-            className="w-full h-full object-cover object-center scale-[1.01]"
+            className="w-full h-full object-cover object-center opacity-55"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#09080A] via-[#09080A]/80 to-[#09080A]/45" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#09080A] via-transparent to-[#09080A]/40" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#09080A] via-[#09080A]/85 to-[#09080A]/70" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#09080A] via-transparent to-[#09080A]/50" />
         </div>
 
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-12 sm:pt-16 sm:pb-18">
-          <div className="max-w-2xl space-y-5">
-            <p className="text-xs font-medium tracking-[0.18em] uppercase text-[#D4AF37]">
-              Chiloé · Los Lagos · Directorio Privado +18
-            </p>
-
-            <h1 className="font-editorial text-4xl sm:text-5xl lg:text-[56px] font-semibold text-[#F5F1EB] leading-[1.06] text-balance">
-              Discreción, elegancia y encuentros reales en Chiloé
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-3">
+          {/* Single-line Brief Editorial Title + Quiet Regional Marker */}
+          <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
+            <h1 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#F5F1EB] leading-tight text-balance">
+              Discreción y encuentros reales en Chiloé
             </h1>
-
-            <p className="text-sm sm:text-base text-[#D6CFC6] leading-relaxed max-w-xl">
-              Explora perfiles verificados con fotografía real, creadoras de contenido y moteles
-              privados en Castro, Ancud y Quellón. Contacto directo por WhatsApp sin intermediarios.
+            <p className="text-[11px] sm:text-xs text-[#A69F96] whitespace-nowrap shrink-0">
+              <span>Chiloé · Los Lagos · +18</span>
+              {hasLiveProfiles && (
+                <>
+                  <span aria-hidden="true" className="mx-1.5 text-white/25">
+                    ·
+                  </span>
+                  <span className="font-mono tabular-nums text-[#E5C668]">
+                    {listings.length} activas
+                  </span>
+                </>
+              )}
             </p>
           </div>
 
-          {/* Integrated Search & Location Control Strip */}
-          <div className="mt-8 bg-[#131115]/90 backdrop-blur-xl border border-white/[0.12] rounded-2xl p-2.5 shadow-2xl flex flex-col md:flex-row items-stretch gap-2 max-w-5xl">
+          {/* Integrated Sleek Control Bar: Search + Comuna + Quick Motels Access */}
+          <div className="bg-[#131115]/92 backdrop-blur-xl border border-white/[0.1] rounded-xl p-1.5 shadow-xl flex flex-col sm:flex-row items-stretch gap-1.5">
             <div className="flex-1 relative flex items-center">
-              <Search className="w-4 h-4 text-[#A69F96] absolute left-3.5 pointer-events-none" />
+              <Search className="w-4 h-4 text-[#A69F96] absolute left-3 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar por nombre, servicio, masaje, creadora o comuna..."
-                className="w-full bg-[#09080A]/80 border border-white/[0.08] rounded-xl pl-10 pr-4 py-2.5 text-sm text-[#F5F1EB] placeholder-[#A69F96] focus:outline-none focus:border-[#D4AF37]"
+                placeholder="Buscar nombre, masaje, creadora o comuna..."
+                className="w-full bg-[#09080A]/85 border border-white/[0.08] rounded-lg pl-9 pr-3 py-2 text-xs sm:text-sm text-[#F5F1EB] placeholder-[#A69F96] focus:outline-none focus:border-[#D4AF37]"
               />
             </div>
 
-            <select
-              value={selectedRegion}
-              onChange={(e) => {
-                setSelectedRegion(e.target.value);
-                setSelectedComuna('all');
-              }}
-              aria-label="Seleccionar región"
-              className="md:w-56 bg-[#09080A]/80 border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-[#F5F1EB] focus:outline-none focus:border-[#D4AF37] cursor-pointer"
-            >
-              <option value="all">Todo Chile</option>
-              {CHILE_REGIONS.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
-                </option>
-              ))}
-            </select>
+            <div className="flex items-stretch gap-1.5">
+              <select
+                value={selectedComuna}
+                onChange={(e) => setSelectedComuna(e.target.value)}
+                aria-label="Seleccionar comuna"
+                className="flex-1 sm:w-44 bg-[#09080A]/85 border border-white/[0.08] rounded-lg px-3 py-2 text-xs text-[#F5F1EB] focus:outline-none focus:border-[#D4AF37] cursor-pointer"
+              >
+                <option value="all">Todas las comunas</option>
+                {availableComunas.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
 
-            <select
-              value={selectedComuna}
-              onChange={(e) => setSelectedComuna(e.target.value)}
-              aria-label="Seleccionar comuna"
-              className="md:w-44 bg-[#09080A]/80 border border-white/[0.08] rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-[#F5F1EB] focus:outline-none focus:border-[#D4AF37] cursor-pointer"
-            >
-              <option value="all">Todas las comunas</option>
-              {availableComunas.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Subtle Quiet Trust & Quick Navigation Bar */}
-          <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[#A69F96]">
-            <span>{listings.length} perfiles activos</span>
-            <span aria-hidden="true" className="text-white/25">
-              ·
-            </span>
-            <span>Verificación E-KYC con prueba de vida</span>
-            <span aria-hidden="true" className="text-white/25">
-              ·
-            </span>
-            <button
-              onClick={onOpenMotels}
-              className="text-[#E5C668] hover:text-[#F5F1EB] transition-colors cursor-pointer"
-            >
-              Ver Guía de Moteles en Chiloé
-            </button>
+              <button
+                type="button"
+                onClick={onOpenMotels}
+                className="px-3.5 py-2 rounded-lg bg-[#1A171D] hover:bg-[#D4AF37]/15 border border-[#D4AF37]/35 text-[#E5C668] text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+              >
+                <Bed className="w-3.5 h-3.5 text-[#D4AF37]" />
+                <span>Moteles</span>
+              </button>
+            </div>
           </div>
         </div>
       </section>
 
       {/* ===================================================================== */}
-      {/* CHILOÉ 8-COMMUNE QUICK GEOGRAPHIC BAR                                 */}
+      {/* CHILOÉ 8-COMMUNE QUICK GEOGRAPHIC BAR WITH LIVE COUNTERS              */}
       {/* ===================================================================== */}
       <div className="border-b border-white/[0.06] bg-[#0D0B0F]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center gap-2 overflow-x-auto scrollbar-none">
-          <span className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.14em] text-[#D4AF37] font-semibold shrink-0 pr-2 border-r border-white/[0.08]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex items-center gap-1.5 overflow-x-auto scrollbar-none">
+          <span className="inline-flex items-center gap-1 text-[11px] uppercase tracking-[0.14em] text-[#D4AF37] font-semibold shrink-0 pr-2 border-r border-white/[0.08]">
             <MapPin className="w-3.5 h-3.5" />
             <span>Chiloé</span>
           </span>
@@ -384,18 +361,14 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
                 key={c.label}
                 type="button"
                 onClick={() => handleQuickCommuneToggle(c.label)}
-                className={`px-3 py-1.5 rounded-lg text-xs whitespace-nowrap shrink-0 transition-colors cursor-pointer border flex items-center gap-1.5 ${
+                className={`px-2.5 py-1.5 rounded-lg text-xs whitespace-nowrap shrink-0 transition-colors cursor-pointer border flex items-center gap-1.5 ${
                   isSelected
                     ? 'bg-[#D4AF37]/20 border-[#D4AF37]/60 text-[#E5C668] font-semibold'
                     : 'bg-[#131115] border-white/[0.07] text-[#D6CFC6] hover:border-white/[0.2] hover:text-white'
                 }`}
               >
                 <span>{c.label}</span>
-                {count > 0 && (
-                  <span className="text-[10px] font-mono tabular-nums text-[#A69F96]">
-                    {count}
-                  </span>
-                )}
+                <span className="text-[10px] font-mono tabular-nums text-[#A69F96]">{count}</span>
               </button>
             );
           })}
@@ -403,232 +376,304 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
       </div>
 
       {/* ===================================================================== */}
-      {/* SECTION 2: FEATURED PROFILES GALLERY & CATEGORY CONTROLS              */}
+      {/* TOP NUMBERED COLLECTIONS STRIP (ONLY WHEN LIVE PROFILES EXIST)        */}
+      {/* Anti-duplication: hidden during 0-profile launch stage                */}
       {/* ===================================================================== */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 space-y-12">
-        {/* Filter Toolbar & View Switcher */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-white/[0.08] pb-5">
-          {/* Interactive Category Tabs */}
-          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-1 lg:pb-0">
-            {FEATURED_FILTER_TABS.map((tab) => {
-              const isSelected = activeView !== 'categories' && selectedCategory === tab.id;
+      {hasLiveProfiles && (
+        <div className="border-b border-white/[0.06] bg-[#09080A]">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex items-center gap-2 overflow-x-auto scrollbar-none">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedCategory('todas');
+                setActiveView('discover');
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer border ${
+                activeView !== 'categories' && selectedCategory === 'todas'
+                  ? 'bg-[#D4AF37] text-[#09080A] border-[#D4AF37]'
+                  : 'bg-[#131115] text-[#D6CFC6] border-white/[0.08] hover:border-[#D4AF37]/45'
+              }`}
+            >
+              Portada VIP
+            </button>
+
+            {EXACT_RELAX_SECTIONS.map((sec, idx) => {
+              const indexLabel = String(idx + 1).padStart(2, '0');
+              const isSelected = activeView !== 'categories' && selectedCategory === sec.id;
               return (
                 <button
-                  key={tab.id}
+                  key={sec.id}
+                  type="button"
                   onClick={() => {
-                    setSelectedCategory(tab.id);
-                    setActiveView(tab.id === 'todas' ? 'discover' : 'section');
+                    setSelectedCategory(sec.id);
+                    setActiveView('section');
                   }}
-                  className={`px-3.5 py-2 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  className={`pl-1.5 pr-3 py-1 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer border flex items-center gap-2 ${
                     isSelected
-                      ? 'bg-[#D4AF37] text-[#09080A] font-semibold'
-                      : 'bg-[#131115] text-[#D6CFC6] hover:text-white border border-white/[0.08]'
+                      ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#E5C668] font-semibold'
+                      : 'bg-[#131115] border-white/[0.08] text-[#D6CFC6] hover:border-[#D4AF37]/45 hover:text-white'
                   }`}
                 >
-                  {tab.label}
+                  {sec.avatarUrl && (
+                    <img
+                      src={sec.avatarUrl}
+                      alt=""
+                      aria-hidden="true"
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      className="w-6 h-6 rounded-md object-cover object-top shrink-0"
+                    />
+                  )}
+                  <span className="font-mono text-[10px] text-[#D4AF37] tabular-nums">
+                    {indexLabel}
+                  </span>
+                  <span>{sec.title}</span>
                 </button>
               );
             })}
           </div>
-
-          {/* Right Functional Toggles */}
-          <div className="flex items-center gap-2 shrink-0 flex-wrap">
-            <button
-              onClick={() => setOnlyAvailableToday(!onlyAvailableToday)}
-              className={`px-3 py-2 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
-                onlyAvailableToday
-                  ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300'
-                  : 'bg-[#131115] border-white/[0.08] text-[#A69F96] hover:text-white'
-              }`}
-            >
-              <Clock className="w-3.5 h-3.5" />
-              <span>
-                Disponible hoy{availableTodayCount > 0 ? ` (${availableTodayCount})` : ''}
-              </span>
-            </button>
-
-            <button
-              onClick={() => setOnlyVerified(!onlyVerified)}
-              className={`px-3 py-2 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
-                onlyVerified
-                  ? 'bg-[#D4AF37]/15 border-[#D4AF37]/50 text-[#E5C668]'
-                  : 'bg-[#131115] border-white/[0.08] text-[#A69F96] hover:text-white'
-              }`}
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Verificadas</span>
-            </button>
-
-            <button
-              onClick={() => setOnlyFavorites(!onlyFavorites)}
-              className={`px-3 py-2 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
-                onlyFavorites
-                  ? 'bg-[#9F1239]/25 border-[#BE123C] text-rose-200'
-                  : 'bg-[#131115] border-white/[0.08] text-[#A69F96] hover:text-white'
-              }`}
-            >
-              <Heart className={`w-3.5 h-3.5 ${onlyFavorites ? 'fill-rose-400 text-rose-400' : ''}`} />
-              <span>Favoritas ({favorites.length})</span>
-            </button>
-
-            <button
-              onClick={() =>
-                setActiveView(activeView === 'categories' ? 'discover' : 'categories')
-              }
-              className={`px-3 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
-                activeView === 'categories'
-                  ? 'bg-white text-[#09080A] border-white font-semibold'
-                  : 'bg-[#131115] border-white/[0.08] text-[#E5C668] hover:border-[#D4AF37]/50'
-              }`}
-            >
-              {activeView === 'categories' ? 'Ver Perfiles' : 'Todas las Categorías (14)'}
-            </button>
-          </div>
         </div>
+      )}
 
-        {/* VIEW A: DEDICATED CATEGORIES INDEX ONLY */}
-        {activeView === 'categories' && (
-          <section className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
-              <div>
-                <h2 className="font-editorial text-3xl sm:text-4xl font-semibold text-[#F5F1EB]">
-                  Explorar por Categoría
-                </h2>
-                <p className="text-sm text-[#A69F96] mt-1">
-                  Selecciona una especialidad para ver los perfiles verificados disponibles.
-                </p>
-              </div>
-              <button
-                onClick={() => setActiveView('discover')}
-                className="text-xs font-medium text-[#D4AF37] hover:text-[#E5C668] flex items-center gap-1.5 cursor-pointer"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Volver a Portada VIP</span>
-              </button>
-            </div>
-
-            <RelaxChileSectionsMenu
-              onSelectSection={handleSelectSectionFromGallery}
-              listings={listings}
-            />
-          </section>
-        )}
-
-        {/* VIEW B: DISCOVER (FEATURED GALLERY + CATEGORIES BELOW) OR SINGLE SECTION */}
-        {activeView !== 'categories' && (
-          <>
+      {/* ===================================================================== */}
+      {/* MAIN PHOTO-FIRST GALLERY AREA                                         */}
+      {/* ===================================================================== */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7 space-y-10">
+        {/* ------------------------------------------------------------------- */}
+        {/* STAGE A: LAUNCH MODE (0 LIVE PROFILES -> FOUNDER BANNER + 14 MOSAIC)*/}
+        {/* ------------------------------------------------------------------- */}
+        {!hasLiveProfiles ? (
+          activeView === 'section' && selectedCategory !== 'todas' ? (
             <section className="space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
                 <div>
-                  {activeView === 'section' && selectedCategory !== 'todas' ? (
-                    <>
-                      <button
-                        onClick={() => {
-                          setSelectedCategory('todas');
-                          setActiveView('discover');
-                        }}
-                        className="text-xs text-[#D4AF37] hover:text-[#E5C668] inline-flex items-center gap-1.5 mb-2 cursor-pointer"
-                      >
-                        <ArrowLeft className="w-3.5 h-3.5" />
-                        <span>Volver a Portada VIP</span>
-                      </button>
-                      <h2 className="font-editorial text-3xl sm:text-4xl font-semibold text-[#F5F1EB]">
-                        {currentSectionData.title}
-                      </h2>
-                      <p className="text-sm text-[#A69F96] mt-1">{currentSectionData.subtitle}</p>
-                    </>
-                  ) : (
-                    <>
-                      <h2 className="font-editorial text-3xl sm:text-4xl font-semibold text-[#F5F1EB]">
-                        Selección Destacada
-                      </h2>
-                      <p className="text-sm text-[#A69F96] mt-1">
-                        Perfiles VIP y verificados ordenados por disponibilidad real en tu zona.
-                      </p>
-                    </>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                  <div className="flex items-center gap-1.5 bg-[#131115] border border-white/[0.08] rounded-lg px-2.5 py-1.5">
-                    <SlidersHorizontal className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-                    <select
-                      value={modalityFilter}
-                      onChange={(e) =>
-                        setModalityFilter(e.target.value as 'all' | 'place' | 'delivery')
-                      }
-                      aria-label="Filtrar por modalidad de atención"
-                      className="bg-transparent text-xs text-[#D6CFC6] focus:outline-none cursor-pointer"
-                    >
-                      <option value="all" className="bg-[#131115]">
-                        Toda modalidad
-                      </option>
-                      <option value="place" className="bg-[#131115]">
-                        Lugar propio
-                      </option>
-                      <option value="delivery" className="bg-[#131115]">
-                        Hoteles / cabañas
-                      </option>
-                    </select>
-                  </div>
-
-                  <select
-                    value={sortBy}
-                    onChange={(e) =>
-                      setSortBy(
-                        e.target.value as 'featured' | 'recent' | 'price_asc' | 'price_desc'
-                      )
-                    }
-                    aria-label="Ordenar perfiles"
-                    className="bg-[#131115] border border-white/[0.08] rounded-lg px-3 py-1.5 text-xs text-[#D6CFC6] focus:outline-none focus:border-[#D4AF37] cursor-pointer"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedCategory('todas');
+                      setActiveView('discover');
+                    }}
+                    className="text-xs text-[#D4AF37] hover:text-[#E5C668] inline-flex items-center gap-1.5 mb-2 cursor-pointer"
                   >
-                    <option value="featured">Orden: VIP & Destacadas</option>
-                    <option value="recent">Más recientes</option>
-                    <option value="price_asc">Tarifa: menor a mayor</option>
-                    <option value="price_desc">Tarifa: mayor a menor</option>
-                  </select>
-
-                  <span className="text-xs text-[#A69F96] tabular-nums">
-                    {visibleListings.length}{' '}
-                    {visibleListings.length === 1 ? 'perfil' : 'perfiles'}
-                  </span>
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Volver a las 14 Colecciones</span>
+                  </button>
+                  <h2 className="font-editorial text-3xl sm:text-4xl font-semibold text-[#F5F1EB]">
+                    {currentSectionData.title}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-[#A69F96] mt-1">
+                    {currentSectionData.subtitle}
+                  </p>
                 </div>
               </div>
 
-              {visibleListings.length === 0 ? (
-                <div className="text-center py-16 bg-[#131115] border border-white/[0.08] rounded-2xl p-8 space-y-4">
-                  <h3 className="font-editorial text-2xl font-semibold text-[#F5F1EB]">
-                    {listings.length === 0
-                      ? 'Aún no hay perfiles activos publicados'
-                      : 'No encontramos perfiles con estos filtros'}
-                  </h3>
-                  <p className="text-xs sm:text-sm text-[#A69F96] max-w-md mx-auto">
-                    {listings.length === 0
-                      ? 'Los anuncios reales con verificación E-KYC aparecerán aquí automáticamente una vez aprobados en administración.'
-                      : onlyAvailableToday
-                      ? 'Por el momento ninguna anunciante ha activado el estado "Disponible hoy" en esta selección. Puedes desactivar ese filtro para explorar todo el directorio.'
-                      : 'Prueba ampliando la búsqueda a todas las regiones o restableciendo los filtros.'}
+              <div className="relative overflow-hidden rounded-2xl border border-[#D4AF37]/30 bg-[#131115] p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+                <div className="space-y-2 max-w-xl">
+                  <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#D4AF37]">
+                    Cupos Fundadoras · Verificación E-KYC
                   </p>
-                  {listings.length === 0 ? (
+                  <h3 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#F5F1EB]">
+                    Inaugura la colección {currentSectionData.title} en Chiloé
+                  </h3>
+                  <p className="text-xs sm:text-sm text-[#D6CFC6] leading-relaxed">
+                    No mostramos perfiles ficticios. Las primeras anunciantes verificadas en esta
+                    colección obtienen máxima visibilidad en portada y contacto directo por WhatsApp.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onOpenPublish}
+                  className="px-5 py-3 rounded-xl bg-[#D4AF37] hover:bg-[#E5C668] text-[#09080A] text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                >
+                  Publicar Perfil con E-KYC
+                </button>
+              </div>
+            </section>
+          ) : (
+            <section className="space-y-5">
+              {/* Aspirational Sober Callout for Founding Verified Advertisers */}
+              <div className="rounded-2xl bg-[#131115] border border-[#D4AF37]/30 px-4 py-3.5 sm:px-6 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start sm:items-center gap-3 min-w-0">
+                  <Sparkles className="w-4 h-4 text-[#D4AF37] shrink-0 mt-0.5 sm:mt-0" />
+                  <p className="text-xs sm:text-sm text-[#E5DFD7] leading-snug">
+                    <strong className="text-[#F5F1EB]">Apertura Oficial en Chiloé:</strong>{' '}
+                    Convocatoria abierta para primeras anunciantes verificadas con E-KYC y
+                    fotografía real.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onOpenPublish}
+                  className="px-4 py-2 rounded-lg bg-[#D4AF37] hover:bg-[#E5C668] text-[#09080A] text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors self-start sm:self-center"
+                >
+                  Postular Cupo Fundadora
+                </button>
+              </div>
+
+              {/* 14 Official Collections 3:4 Editorial Photo Mosaic (Above the Fold) */}
+              <div className="space-y-4">
+                <div className="flex items-baseline justify-between gap-3">
+                  <div>
+                    <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#F5F1EB]">
+                      Colecciones Oficiales
+                    </h2>
+                    <p className="text-xs text-[#A69F96] mt-0.5">
+                      14 especialidades verificadas · Castro, Ancud, Quellón y Chile
+                    </p>
+                  </div>
+                  <span className="font-mono text-[11px] text-[#A69F96] tabular-nums shrink-0">
+                    01 — 14
+                  </span>
+                </div>
+
+                <RelaxChileSectionsMenu
+                  onSelectSection={handleSelectSectionFromGallery}
+                  listings={listings}
+                  mode="launch"
+                  prioritizeFirstFour={true}
+                />
+              </div>
+            </section>
+          )
+        ) : (
+          /* ------------------------------------------------------------------- */
+          /* STAGE B: LIVE DIRECTORY MODE (HIGH-DENSITY 2/3/4/5 PHOTO GRID)      */
+          /* ------------------------------------------------------------------- */
+          <>
+            {/* Compact Filter Toolbar */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setOnlyAvailableToday(!onlyAvailableToday)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
+                    onlyAvailableToday
+                      ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300'
+                      : 'bg-[#131115] border-white/[0.08] text-[#A69F96] hover:text-white'
+                  }`}
+                >
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>
+                    Hoy{availableTodayCount > 0 ? ` (${availableTodayCount})` : ''}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setOnlyVerified(!onlyVerified)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
+                    onlyVerified
+                      ? 'bg-[#D4AF37]/15 border-[#D4AF37]/50 text-[#E5C668]'
+                      : 'bg-[#131115] border-white/[0.08] text-[#A69F96] hover:text-white'
+                  }`}
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>Verificadas</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setOnlyFavorites(!onlyFavorites)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
+                    onlyFavorites
+                      ? 'bg-[#9F1239]/25 border-[#BE123C] text-rose-200'
+                      : 'bg-[#131115] border-white/[0.08] text-[#A69F96] hover:text-white'
+                  }`}
+                >
+                  <Heart className={`w-3.5 h-3.5 ${onlyFavorites ? 'fill-rose-400 text-rose-400' : ''}`} />
+                  <span className="tabular-nums">Favoritas ({favorites.length})</span>
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1.5 bg-[#131115] border border-white/[0.08] rounded-lg px-2.5 py-1.5">
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                  <select
+                    value={modalityFilter}
+                    onChange={(e) =>
+                      setModalityFilter(e.target.value as 'all' | 'place' | 'delivery')
+                    }
+                    aria-label="Filtrar por modalidad de atención"
+                    className="bg-transparent text-xs text-[#D6CFC6] focus:outline-none cursor-pointer"
+                  >
+                    <option value="all" className="bg-[#131115]">
+                      Toda modalidad
+                    </option>
+                    <option value="place" className="bg-[#131115]">
+                      Lugar propio
+                    </option>
+                    <option value="delivery" className="bg-[#131115]">
+                      Hoteles / cabañas
+                    </option>
+                  </select>
+                </div>
+
+                <select
+                  value={sortBy}
+                  onChange={(e) =>
+                    setSortBy(
+                      e.target.value as 'featured' | 'recent' | 'price_asc' | 'price_desc'
+                    )
+                  }
+                  aria-label="Ordenar perfiles"
+                  className="bg-[#131115] border border-white/[0.08] rounded-lg px-2.5 py-1.5 text-xs text-[#D6CFC6] focus:outline-none focus:border-[#D4AF37] cursor-pointer"
+                >
+                  <option value="featured">VIP & Destacadas</option>
+                  <option value="recent">Más recientes</option>
+                  <option value="price_asc">Menor tarifa</option>
+                  <option value="price_desc">Mayor tarifa</option>
+                </select>
+
+                <span className="text-xs text-[#A69F96] font-mono tabular-nums">
+                  {visibleListings.length}{' '}
+                  {visibleListings.length === 1 ? 'perfil' : 'perfiles'}
+                </span>
+              </div>
+            </div>
+
+            {/* Active Profiles High-Density Photo-First Grid */}
+            <section className="space-y-4">
+              {activeView === 'section' && selectedCategory !== 'todas' && (
+                <div className="flex items-baseline justify-between gap-3">
+                  <div>
                     <button
-                      onClick={onOpenPublish}
-                      className="px-5 py-2.5 rounded-lg bg-[#D4AF37] hover:bg-[#E5C668] text-[#09080A] text-xs font-semibold cursor-pointer"
+                      type="button"
+                      onClick={() => {
+                        setSelectedCategory('todas');
+                        setActiveView('discover');
+                      }}
+                      className="text-xs text-[#D4AF37] hover:text-[#E5C668] inline-flex items-center gap-1.5 mb-1 cursor-pointer"
                     >
-                      Publicar Primer Anuncio
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>Volver a Portada VIP</span>
                     </button>
-                  ) : (
-                    <button
-                      onClick={resetFilters}
-                      className="px-5 py-2.5 rounded-lg bg-[#D4AF37] hover:bg-[#E5C668] text-[#09080A] text-xs font-semibold cursor-pointer"
-                    >
-                      Restablecer Filtros
-                    </button>
-                  )}
+                    <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#F5F1EB]">
+                      {currentSectionData.title}
+                    </h2>
+                  </div>
+                </div>
+              )}
+
+              {visibleListings.length === 0 ? (
+                <div className="text-center py-12 bg-[#131115] border border-white/[0.08] rounded-2xl p-6 space-y-3">
+                  <h3 className="font-editorial text-2xl font-semibold text-[#F5F1EB]">
+                    Sin resultados para estos filtros
+                  </h3>
+                  <p className="text-xs text-[#A69F96] max-w-md mx-auto">
+                    Prueba ampliando a todas las comunas o restableciendo los filtros activos.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    className="px-5 py-2 rounded-lg bg-[#D4AF37] hover:bg-[#E5C668] text-[#09080A] text-xs font-semibold cursor-pointer"
+                  >
+                    Restablecer Filtros
+                  </button>
                 </div>
               ) : (
                 <>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-7">
-                    {paginatedListings.map((listing) => (
+                  <div className="grid grid-cols-2 gap-2.5 sm:gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+                    {paginatedListings.map((listing, idx) => (
                       <ListingCard
                         key={listing.id}
                         listing={listing}
@@ -636,12 +681,13 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
                         onWhatsAppClick={onWhatsAppClick}
                         isFavorite={favorites.includes(listing.id)}
                         onToggleFavorite={onToggleFavorite}
+                        priority={idx < 4}
                       />
                     ))}
                   </div>
 
                   {visibleListings.length > visibleCount && (
-                    <div className="pt-4 flex justify-center">
+                    <div className="pt-3 flex justify-center">
                       <button
                         type="button"
                         onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
@@ -655,22 +701,23 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
               )}
             </section>
 
-            {/* SECTION 3: EDITORIAL CATEGORIES INDEX BELOW FEATURED PROFILES */}
-            <section className="pt-8 border-t border-white/[0.08] space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            {/* Editorial Numbered Index 01–14 Below Active Profiles */}
+            <section className="pt-8 border-t border-white/[0.08] space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
                 <div>
-                  <h2 className="font-editorial text-3xl sm:text-4xl font-semibold text-[#F5F1EB]">
+                  <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#F5F1EB]">
                     Colecciones Oficiales
                   </h2>
-                  <p className="text-sm text-[#A69F96] mt-1">
-                    Accede directamente a cada especialidad: Elite, Creadoras de Contenido, Spa y más.
+                  <p className="text-xs sm:text-sm text-[#A69F96] mt-0.5">
+                    Explora las 14 especialidades verificadas de RelaxChiloé.
                   </p>
                 </div>
                 <button
+                  type="button"
                   onClick={onOpenPublish}
                   className="text-xs font-semibold text-[#D4AF37] hover:text-[#E5C668] inline-flex items-center gap-1 cursor-pointer"
                 >
-                  <span>¿Quieres anunciar tu perfil? Publicar ahora</span>
+                  <span>Publicar tu perfil con E-KYC</span>
                   <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
@@ -678,6 +725,8 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
               <RelaxChileSectionsMenu
                 onSelectSection={handleSelectSectionFromGallery}
                 listings={listings}
+                mode="directory"
+                prioritizeFirstFour={false}
               />
             </section>
           </>
@@ -685,11 +734,11 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
       </div>
 
       {/* ===================================================================== */}
-      {/* SECTION 4: QUIET EDITORIAL FOOTER                                     */}
+      {/* QUIET EDITORIAL FOOTER                                                */}
       {/* ===================================================================== */}
-      <footer className="mt-20 border-t border-white/[0.08] bg-[#070608] py-12 px-4 sm:px-6 lg:px-8 text-xs text-[#A69F96]">
-        <div className="max-w-7xl mx-auto space-y-6">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-6 border-b border-white/[0.06]">
+      <footer className="mt-16 border-t border-white/[0.08] bg-[#070608] py-10 px-4 sm:px-6 lg:px-8 text-xs text-[#A69F96]">
+        <div className="max-w-7xl mx-auto space-y-5">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-5 border-b border-white/[0.06]">
             <div>
               <span className="font-editorial text-xl font-semibold tracking-wider text-[#F5F1EB]">
                 RELAX <span className="text-[#D4AF37]">CHILOÉ</span>
