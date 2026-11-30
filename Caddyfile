@@ -1,0 +1,20 @@
+# Reemplaza tudominio.cl por tu dominio real apuntando a la IP del VPS
+tudominio.cl, www.tudominio.cl {
+    encode zstd gzip
+
+    # Bloqueo perimetral adicional sobre carpetas internas del servidor
+    @blocked path /data/* /uploads/private/* /.env*
+    respond @blocked 403
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        -Server
+    }
+
+    reverse_proxy 127.0.0.1:4000 {
+        header_up X-Forwarded-Proto {scheme}
+        header_up X-Real-IP {remote_host}
+    }
+}

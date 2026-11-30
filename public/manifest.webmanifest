@@ -1,0 +1,28 @@
+{
+  "id": "/",
+  "name": "RelaxChiloé — Directorio Clasificado (+18)",
+  "short_name": "RelaxChiloé",
+  "description": "Portal de clasificados editoriales para adultos (+18) en el Archipiélago de Chiloé y Chile, con verificación E-KYC.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#09080A",
+  "theme_color": "#09080A",
+  "lang": "es-CL",
+  "categories": ["lifestyle"],
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

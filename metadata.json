@@ -1,0 +1,6 @@
+{
+  "name": "RelaxChile Arquitectura & Portal Clone",
+  "description": "Análisis técnico integral, arquitectura de software, modelo de negocio y prototipo interactivo funcional para crear un portal de clasificados estilo RelaxChile.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

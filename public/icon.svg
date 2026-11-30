@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#09080A" />
+  <rect x="28" y="28" width="456" height="456" rx="76" fill="none" stroke="#D4AF37" stroke-opacity="0.35" stroke-width="6" />
+  <text x="256" y="295" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="210" font-weight="600" fill="#D4AF37" letter-spacing="8">RC</text>
+  <text x="256" y="388" text-anchor="middle" font-family="system-ui, sans-serif" font-size="36" font-weight="600" fill="#F5F1EB" letter-spacing="10">CHILOÉ</text>
+</svg>

@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /admin-portal
+Disallow: /admin
+Disallow: /admin/
+
+Sitemap: https://relaxchiloe.cl/sitemap.xml
