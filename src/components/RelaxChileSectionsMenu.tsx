@@ -2,6 +2,7 @@ import React from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import { CategoryType, Listing } from '../types';
 import { EXACT_RELAX_SECTIONS } from '../constants/catalogConfig';
+import { getCategoryPath, isPlainLeftClick } from '../utils/seoRoutes';
 
 interface RelaxChileSectionsMenuProps {
   onSelectSection: (sectionId: CategoryType) => void;
@@ -36,12 +37,18 @@ export const RelaxChileSectionsMenu: React.FC<RelaxChileSectionsMenuProps> = ({
         const count = getCountForSection(sec.id);
         const indexLabel = String(idx + 1).padStart(2, '0');
         const isPriority = prioritizeFirstFour && idx < 4;
+        const href = getCategoryPath(sec.id);
 
         return (
-          <button
+          <a
             key={sec.id}
-            type="button"
-            onClick={() => onSelectSection(sec.id)}
+            href={href}
+            onClick={(e) => {
+              if (isPlainLeftClick(e)) {
+                e.preventDefault();
+                onSelectSection(sec.id);
+              }
+            }}
             className="group relative aspect-[3/4] w-full overflow-hidden text-left rounded-xl sm:rounded-2xl bg-[#131115] border border-white/[0.08] hover:border-[#D4AF37]/55 transition-colors duration-200 cursor-pointer flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]"
           >
             {/* Editorial 3:4 Category Photography with object-top face preservation */}
@@ -92,7 +99,7 @@ export const RelaxChileSectionsMenu: React.FC<RelaxChileSectionsMenuProps> = ({
                 </span>
               </div>
             </div>
-          </button>
+          </a>
         );
       })}
     </div>

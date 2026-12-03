@@ -10,8 +10,16 @@ import { AuthModal } from './components/AuthModal';
 import { PortalDirectoryView } from './components/PortalDirectoryView';
 import { ListingDetailModal } from './components/ListingDetailModal';
 import { WhatsAppSimulationModal } from './components/WhatsAppSimulationModal';
-import { Listing } from './types';
+import { CategoryType, Listing } from './types';
 import { useAuth } from './contexts/AuthContext';
+import { EXACT_RELAX_SECTIONS } from './constants/catalogConfig';
+import {
+  getCategoryFromPathname,
+  getCategoryPath,
+  getCommuneBySlug,
+  getCommuneSlugFromPathname,
+  syncClientSeoMeta,
+} from './utils/seoRoutes';
 import {
   recordListingView,
   recordListingWhatsAppClick,
@@ -98,6 +106,12 @@ export default function App() {
 
   const [isAdminView, setIsAdminView] = useState<boolean>(() => checkIsAdminRoute());
   const [currentTab, setCurrentTabState] = useState<PublicNavTab>(() => getTabFromLocation());
+  const [routeComunaSlug, setRouteComunaSlug] = useState<string | null>(() =>
+    getCommuneSlugFromPathname(window.location.pathname)
+  );
+  const [routeCategory, setRouteCategory] = useState<CategoryType | null>(() =>
+    getCategoryFromPathname(window.location.pathname)
+  );
   const [pendingProfileId, setPendingProfileId] = useState<string | null>(() =>
     getProfileIdFromLocation()
   );
@@ -122,8 +136,40 @@ export default function App() {
     setCurrentTabState(tab);
     setSelectedListing(null);
     setPendingProfileId(null);
+    setRouteComunaSlug(null);
+    setRouteCategory(null);
     safePushPath(TAB_TO_PATH[tab]);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const navigateToCommune = useCallback((slug: string | null) => {
+    setCurrentTabState('portal');
+    setSelectedListing(null);
+    setPendingProfileId(null);
+    setRouteCategory(null);
+    if (slug && getCommuneBySlug(slug)) {
+      setSelectedRegion('chiloe');
+      setRouteComunaSlug(slug);
+      safePushPath(`/chiloe/${slug}`);
+    } else {
+      setRouteComunaSlug(null);
+      safePushPath('/');
+    }
+  }, []);
+
+  const navigateToCategory = useCallback((categoryId: CategoryType | null) => {
+    setCurrentTabState('portal');
+    setSelectedListing(null);
+    setPendingProfileId(null);
+    setRouteComunaSlug(null);
+    if (categoryId && categoryId !== 'todos') {
+      setRouteCategory(categoryId);
+      safePushPath(getCategoryPath(categoryId));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      setRouteCategory(null);
+      safePushPath('/');
+    }
   }, []);
 
   // Listen to hash/popstate for clean SEO routes and isolated admin URL (/admin-portal or #/admin)
@@ -132,8 +178,16 @@ export default function App() {
       const adminRoute = checkIsAdminRoute();
       setIsAdminView(adminRoute);
       if (!adminRoute) {
-        setCurrentTabState(getTabFromLocation());
-        setPendingProfileId(getProfileIdFromLocation());
+        const nextTab = getTabFromLocation();
+        const nextProfile = getProfileIdFromLocation();
+        const nextComuna = getCommuneSlugFromPathname(window.location.pathname);
+        const nextCategory = getCategoryFromPathname(window.location.pathname);
+        setCurrentTabState(nextTab);
+        setPendingProfileId(nextProfile);
+        setRouteComunaSlug(nextComuna);
+        setRouteCategory(nextCategory);
+        if (nextComuna) setSelectedRegion('chiloe');
+        if (!nextProfile) setSelectedListing(null);
       }
     };
     window.addEventListener('hashchange', handleRouteCheck);
@@ -200,24 +254,82 @@ export default function App() {
     if (updated) setSelectedListing(updated);
   }, [publicListings]);
 
-  // Dynamic SEO document title
+  // Dynamic SEO document title, meta description & canonical URL sync
   useEffect(() => {
     if (isAdminView) {
-      document.title = 'Consola Privada — RelaxChiloé';
+      syncClientSeoMeta({
+        title: 'Consola Privada — RelaxChiloé',
+        description: 'Acceso restringido de administración RelaxChiloé.',
+        canonicalPath: '/admin-portal',
+        robots: 'noindex, nofollow',
+      });
       return;
     }
     if (selectedListing) {
-      document.title = `${selectedListing.name} en ${selectedListing.comuna} — RelaxChiloé (+18)`;
+      const shortComuna = selectedListing.comuna.replace(/\s*\(.*?\)\s*/g, '').trim();
+      syncClientSeoMeta({
+        title: `${selectedListing.name} (${selectedListing.age}) en ${shortComuna}, Chiloé | RelaxChiloé`,
+        description: `${selectedListing.title} · Perfil verificado E-KYC en ${shortComuna}, Chiloé. Contacto directo por WhatsApp en RelaxChiloé (+18).`,
+        canonicalPath: `/perfil/${selectedListing.id}`,
+      });
       return;
     }
-    const titles: Record<PublicNavTab, string> = {
-      portal: 'RelaxChiloé — Directorio Clasificado de Lujo en Chiloé (+18)',
-      forum: 'Foro & Seguridad Comunitaria — RelaxChiloé',
-      stories: 'Relatos & Experiencias en Chiloé — RelaxChiloé',
-      motels: 'Guía de Moteles & Cabañas Privadas en Chiloé — RelaxChiloé',
+    if (currentTab === 'portal' && routeComunaSlug) {
+      const commune = getCommuneBySlug(routeComunaSlug);
+      if (commune) {
+        syncClientSeoMeta({
+          title: `Avisos Verificados y Acompañantes en ${commune.label}, Chiloé | RelaxChiloé`,
+          description: `${commune.summary} Directorio exclusivo +18 con verificación E-KYC en ${commune.label}, Chiloé.`,
+          canonicalPath: `/chiloe/${commune.slug}`,
+        });
+        return;
+      }
+    }
+    if (currentTab === 'portal' && routeCategory && routeCategory !== 'todos') {
+      const section = EXACT_RELAX_SECTIONS.find((s) => s.id === routeCategory);
+      if (section) {
+        syncClientSeoMeta({
+          title: `${section.title} en Chiloé y Chile | RelaxChiloé`,
+          description: `${section.subtitle} Perfiles verificados E-KYC mayores de 18 años en RelaxChiloé.`,
+          canonicalPath: getCategoryPath(routeCategory),
+        });
+        return;
+      }
+    }
+
+    const tabSeo: Record<PublicNavTab, { title: string; description: string; path: string }> = {
+      portal: {
+        title: 'RelaxChiloé | Avisos Verificados y Acompañantes en Chiloé, Castro, Ancud y Quellón',
+        description:
+          'Directorio exclusivo para mayores de 18 años en Chiloé: perfiles verificados con E-KYC en Castro, Ancud, Quellón, Dalcahue, Chonchi, Quemchi, Achao, Curaco de Vélez y Puqueldón.',
+        path: '/',
+      },
+      forum: {
+        title: 'Foro Comunitario y Seguridad Adulta en Chiloé | RelaxChiloé',
+        description:
+          'Reseñas verificadas, recomendaciones de privacidad y comunidad adulta (+18) en Castro, Ancud, Quellón y todo Chiloé.',
+        path: '/foro',
+      },
+      stories: {
+        title: 'Relatos y Experiencias Reales en Chiloé | RelaxChiloé',
+        description:
+          'Crónicas editoriales y relatos privados de la comunidad adulta (+18) en el Archipiélago de Chiloé.',
+        path: '/relatos',
+      },
+      motels: {
+        title: 'Guía de Moteles y Cabañas Discretas en Chiloé, Castro y Ancud | RelaxChiloé',
+        description:
+          'Selección curada de moteles, cabañas privadas y suites con estacionamiento discreto en Castro, Ancud, Dalcahue, Chonchi y Quellón.',
+        path: '/moteles',
+      },
     };
-    document.title = titles[currentTab];
-  }, [currentTab, selectedListing, isAdminView]);
+    const meta = tabSeo[currentTab];
+    syncClientSeoMeta({
+      title: meta.title,
+      description: meta.description,
+      canonicalPath: meta.path,
+    });
+  }, [currentTab, selectedListing, isAdminView, routeComunaSlug, routeCategory]);
 
   const showNotification = (msg: string) => {
     setNotification(msg);
@@ -246,7 +358,13 @@ export default function App() {
 
   const handleCloseListing = () => {
     setSelectedListing(null);
-    safePushPath(TAB_TO_PATH[currentTab]);
+    if (currentTab === 'portal' && routeComunaSlug) {
+      safePushPath(`/chiloe/${routeComunaSlug}`);
+    } else if (currentTab === 'portal' && routeCategory && routeCategory !== 'todos') {
+      safePushPath(getCategoryPath(routeCategory));
+    } else {
+      safePushPath(TAB_TO_PATH[currentTab]);
+    }
   };
 
   const handleWhatsAppClick = (listing: Listing) => {
@@ -317,6 +435,10 @@ export default function App() {
             siteMedia={siteMedia}
             selectedRegion={selectedRegion}
             setSelectedRegion={setSelectedRegion}
+            routeComunaSlug={routeComunaSlug}
+            routeCategory={routeCategory}
+            onNavigateCommune={navigateToCommune}
+            onNavigateCategory={navigateToCategory}
             onSelectListing={handleSelectListing}
             onWhatsAppClick={handleWhatsAppClick}
             onOpenPublish={() => setIsPublishOpen(true)}

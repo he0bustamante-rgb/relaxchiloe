@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { CHILE_REGIONS } from '../constants/catalogConfig';
+import { isPlainLeftClick } from '../utils/seoRoutes';
 
 export type PublicNavTab = 'portal' | 'forum' | 'stories' | 'motels';
 
@@ -26,11 +27,11 @@ interface NavbarProps {
   myAdsCount: number;
 }
 
-const NAV_ITEMS: Array<{ id: PublicNavTab; label: string }> = [
-  { id: 'portal', label: 'Directorio' },
-  { id: 'forum', label: 'Foro' },
-  { id: 'stories', label: 'Relatos' },
-  { id: 'motels', label: 'Moteles' },
+const NAV_ITEMS: Array<{ id: PublicNavTab; label: string; href: string }> = [
+  { id: 'portal', label: 'Directorio', href: '/' },
+  { id: 'forum', label: 'Foro', href: '/foro' },
+  { id: 'stories', label: 'Relatos', href: '/relatos' },
+  { id: 'motels', label: 'Moteles', href: '/moteles' },
 ];
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -52,12 +53,18 @@ export const Navbar: React.FC<NavbarProps> = ({
           <div className="flex items-center justify-between gap-4 lg:gap-8 h-14 sm:h-16">
             {/* Zone 1: Brand wordmark + compact region selector on desktop */}
             <div className="flex items-center gap-4 min-w-0">
-              <button
-                onClick={() => setCurrentTab('portal')}
+              <a
+                href="/"
+                onClick={(e) => {
+                  if (isPlainLeftClick(e)) {
+                    e.preventDefault();
+                    setCurrentTab('portal');
+                  }
+                }}
                 className="font-editorial text-2xl sm:text-[26px] font-semibold tracking-[0.06em] text-[#F5F1EB] hover:text-[#E5C668] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] rounded"
               >
                 RELAX <span className="text-[#D4AF37]">CHILOÉ</span>
-              </button>
+              </a>
 
               <select
                 value={selectedRegion}
@@ -85,9 +92,16 @@ export const Navbar: React.FC<NavbarProps> = ({
               {NAV_ITEMS.map((item) => {
                 const isActive = currentTab === item.id;
                 return (
-                  <button
+                  <a
                     key={item.id}
-                    onClick={() => setCurrentTab(item.id)}
+                    href={item.href}
+                    aria-current={isActive ? 'page' : undefined}
+                    onClick={(e) => {
+                      if (isPlainLeftClick(e)) {
+                        e.preventDefault();
+                        setCurrentTab(item.id);
+                      }
+                    }}
                     className={`py-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer border-b ${
                       isActive
                         ? 'text-[#F5F1EB] border-[#D4AF37]'
@@ -95,7 +109,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     }`}
                   >
                     {item.label}
-                  </button>
+                  </a>
                 );
               })}
             </nav>
@@ -160,47 +174,76 @@ export const Navbar: React.FC<NavbarProps> = ({
         className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-white/[0.08] bg-[#09080A]/95 backdrop-blur-xl pb-[env(safe-area-inset-bottom)]"
       >
         <div className="grid grid-cols-5 h-14">
-          <button
-            onClick={() => setCurrentTab('portal')}
+          <a
+            href="/"
+            aria-current={currentTab === 'portal' ? 'page' : undefined}
+            onClick={(e) => {
+              if (isPlainLeftClick(e)) {
+                e.preventDefault();
+                setCurrentTab('portal');
+              }
+            }}
             className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer transition-colors ${
               currentTab === 'portal' ? 'text-[#E5C668]' : 'text-[#A69F96]'
             }`}
           >
             <Compass className="w-4 h-4" />
             <span>Directorio</span>
-          </button>
+          </a>
 
-          <button
-            onClick={() => setCurrentTab('forum')}
+          <a
+            href="/foro"
+            aria-current={currentTab === 'forum' ? 'page' : undefined}
+            onClick={(e) => {
+              if (isPlainLeftClick(e)) {
+                e.preventDefault();
+                setCurrentTab('forum');
+              }
+            }}
             className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer transition-colors ${
               currentTab === 'forum' ? 'text-[#E5C668]' : 'text-[#A69F96]'
             }`}
           >
             <MessageSquare className="w-4 h-4" />
             <span>Foro</span>
-          </button>
+          </a>
 
-          <button
-            onClick={() => setCurrentTab('stories')}
+          <a
+            href="/relatos"
+            aria-current={currentTab === 'stories' ? 'page' : undefined}
+            onClick={(e) => {
+              if (isPlainLeftClick(e)) {
+                e.preventDefault();
+                setCurrentTab('stories');
+              }
+            }}
             className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer transition-colors ${
               currentTab === 'stories' ? 'text-[#E5C668]' : 'text-[#A69F96]'
             }`}
           >
             <BookOpen className="w-4 h-4" />
             <span>Relatos</span>
-          </button>
+          </a>
 
-          <button
-            onClick={() => setCurrentTab('motels')}
+          <a
+            href="/moteles"
+            aria-current={currentTab === 'motels' ? 'page' : undefined}
+            onClick={(e) => {
+              if (isPlainLeftClick(e)) {
+                e.preventDefault();
+                setCurrentTab('motels');
+              }
+            }}
             className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer transition-colors ${
               currentTab === 'motels' ? 'text-[#E5C668]' : 'text-[#A69F96]'
             }`}
           >
             <Bed className="w-4 h-4" />
             <span>Moteles</span>
-          </button>
+          </a>
 
           <button
+            type="button"
             onClick={onOpenPublish}
             className="flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-[#D4AF37] cursor-pointer"
           >

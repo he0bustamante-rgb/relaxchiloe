@@ -26,6 +26,13 @@ import {
   HERO_BANNER_IMAGE,
 } from '../constants/catalogConfig';
 import { isAvailableTodayActive } from '../utils/chileValidation';
+import {
+  CHILOE_COMMUNE_ROUTES,
+  getCategoryPath,
+  getCommuneByComunaValue,
+  getCommuneBySlug,
+  isPlainLeftClick,
+} from '../utils/seoRoutes';
 import { ListingCard } from './ListingCard';
 import { RelaxChileSectionsMenu } from './RelaxChileSectionsMenu';
 import { ReportModal } from './ReportModal';
@@ -38,6 +45,10 @@ interface PortalDirectoryViewProps {
   siteMedia?: SiteMediaMap;
   selectedRegion: string;
   setSelectedRegion: (reg: string) => void;
+  routeComunaSlug?: string | null;
+  routeCategory?: CategoryType | null;
+  onNavigateCommune?: (slug: string | null) => void;
+  onNavigateCategory?: (cat: CategoryType | null) => void;
   onSelectListing: (listing: Listing) => void;
   onWhatsAppClick: (listing: Listing) => void;
   onOpenPublish: () => void;
@@ -49,17 +60,6 @@ interface PortalDirectoryViewProps {
   onOpenDeployGuide?: () => void;
 }
 
-const CHILOE_QUICK_COMMUNES = [
-  { label: 'Castro', match: 'castro' },
-  { label: 'Ancud', match: 'ancud' },
-  { label: 'Quellón', match: 'quellón' },
-  { label: 'Dalcahue', match: 'dalcahue' },
-  { label: 'Chonchi', match: 'chonchi' },
-  { label: 'Quemchi', match: 'quemchi' },
-  { label: 'Curaco de Vélez', match: 'curaco' },
-  { label: 'Achao', match: 'achao' },
-];
-
 const PAGE_SIZE = 15;
 
 export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
@@ -67,6 +67,10 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
   siteMedia = {},
   selectedRegion,
   setSelectedRegion,
+  routeComunaSlug = null,
+  routeCategory = null,
+  onNavigateCommune,
+  onNavigateCategory,
   onSelectListing,
   onWhatsAppClick,
   onOpenPublish,
@@ -77,10 +81,17 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
   onToggleFavorite,
 }) => {
   const gallerySectionRef = useRef<HTMLDivElement | null>(null);
-  const [activeView, setActiveView] = useState<'discover' | 'section' | 'categories'>('discover');
-  const [selectedCategory, setSelectedCategory] = useState<CategoryType | 'todas'>('todas');
+  const [activeView, setActiveView] = useState<'discover' | 'section' | 'categories'>(() =>
+    routeCategory && routeCategory !== 'todos' ? 'section' : 'discover'
+  );
+  const [selectedCategory, setSelectedCategory] = useState<CategoryType | 'todas'>(() =>
+    routeCategory && routeCategory !== 'todos' ? routeCategory : 'todas'
+  );
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedComuna, setSelectedComuna] = useState('all');
+  const [selectedComuna, setSelectedComuna] = useState(() => {
+    const initialCommune = getCommuneBySlug(routeComunaSlug);
+    return initialCommune ? initialCommune.regionComuna : 'all';
+  });
   const [modalityFilter, setModalityFilter] = useState<'all' | 'place' | 'delivery'>('all');
   const [sortBy, setSortBy] = useState<'featured' | 'recent' | 'price_asc' | 'price_desc'>('featured');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -149,9 +160,36 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
     [listings]
   );
 
+  // Sync URL route params (/chiloe/:comunaSlug & /categoria/:slug) with local filter state
+  useEffect(() => {
+    const commune = getCommuneBySlug(routeComunaSlug);
+    if (commune) {
+      setSelectedRegion('chiloe');
+      setSelectedComuna(commune.regionComuna);
+      setSelectedCategory('todas');
+      setActiveView('discover');
+    } else if (!routeCategory) {
+      setSelectedComuna('all');
+    }
+  }, [routeComunaSlug, routeCategory, setSelectedRegion]);
+
+  useEffect(() => {
+    if (routeCategory && routeCategory !== 'todos') {
+      setSelectedCategory(routeCategory);
+      setActiveView('section');
+    } else if (!routeComunaSlug) {
+      setSelectedCategory('todas');
+      setActiveView('discover');
+    }
+  }, [routeCategory, routeComunaSlug]);
+
+  const activeCommuneRoute = useMemo(() => {
+    return getCommuneBySlug(routeComunaSlug) || getCommuneByComunaValue(selectedComuna);
+  }, [routeComunaSlug, selectedComuna]);
+
   const chiloeCommuneCounts = useMemo(() => {
     const counts: Record<string, number> = {};
-    CHILOE_QUICK_COMMUNES.forEach((c) => {
+    CHILOE_COMMUNE_ROUTES.forEach((c) => {
       counts[c.label] = listings.filter((item) =>
         item.comuna.toLowerCase().includes(c.match)
       ).length;
@@ -278,20 +316,27 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
   const handleSelectSectionFromGallery = (sectionId: CategoryType) => {
     setSelectedCategory(sectionId);
     setActiveView('section');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (onNavigateCategory) {
+      onNavigateCategory(sectionId);
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
-  const handleQuickCommuneToggle = (communeLabel: string) => {
+  const handleQuickCommuneToggle = (communeSlug: string, communeLabel: string) => {
     const isSame = selectedComuna.toLowerCase().startsWith(communeLabel.toLowerCase());
     if (isSame) {
       setSelectedComuna('all');
+      onNavigateCommune?.(null);
     } else {
       setSelectedRegion('chiloe');
       const exactMatch = CHILE_REGIONS[0].comunas.find((c) =>
         c.toLowerCase().startsWith(communeLabel.toLowerCase())
       );
       setSelectedComuna(exactMatch || communeLabel);
+      setSelectedCategory('todas');
       setActiveView('discover');
+      onNavigateCommune?.(communeSlug);
     }
   };
 
@@ -311,6 +356,8 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
     setOnlyTop(false);
     setOnlyFavorites(false);
     setActiveView('discover');
+    onNavigateCommune?.(null);
+    onNavigateCategory?.(null);
   };
 
   const handleFilterWithVideo = () => {
@@ -345,13 +392,24 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
         </div>
 
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-3">
-          {/* Single-line Brief Editorial Title + Quiet Regional Marker */}
+          {/* Dynamic Editorial H1 (commune-specific on /chiloe/:slug, category-specific on /categoria/:slug) */}
           <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
-            <h1 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#F5F1EB] leading-tight text-balance">
-              Discreción y encuentros reales en Chiloé
-            </h1>
+            <div>
+              <h1 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#F5F1EB] leading-tight text-balance">
+                {activeCommuneRoute
+                  ? `Avisos Verificados en ${activeCommuneRoute.label}, Chiloé`
+                  : activeView === 'section' && selectedCategory !== 'todas'
+                  ? `${currentSectionData.title} en Chiloé`
+                  : 'Discreción y encuentros reales en Chiloé'}
+              </h1>
+              {activeCommuneRoute && (
+                <p className="text-xs text-[#D6CFC6] mt-0.5 line-clamp-1">
+                  {activeCommuneRoute.summary}
+                </p>
+              )}
+            </div>
             <p className="text-[11px] sm:text-xs text-[#A69F96] whitespace-nowrap shrink-0">
-              <span>Chiloé · Los Lagos · +18</span>
+              <span>{activeCommuneRoute ? `${activeCommuneRoute.label} · Chiloé · +18` : 'Chiloé · Los Lagos · +18'}</span>
               {hasLiveProfiles && (
                 <>
                   <span aria-hidden="true" className="mx-1.5 text-white/25">
@@ -381,7 +439,16 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
             <div className="flex items-stretch gap-1.5">
               <select
                 value={selectedComuna}
-                onChange={(e) => setSelectedComuna(e.target.value)}
+                onChange={(e) => {
+                  const nextVal = e.target.value;
+                  setSelectedComuna(nextVal);
+                  const matchedCommune = getCommuneByComunaValue(nextVal);
+                  if (matchedCommune) {
+                    onNavigateCommune?.(matchedCommune.slug);
+                  } else if (nextVal === 'all') {
+                    onNavigateCommune?.(null);
+                  }
+                }}
                 aria-label="Seleccionar comuna"
                 className="flex-1 sm:w-44 bg-[#09080A]/85 border border-white/[0.08] rounded-lg px-3 py-2 text-xs text-[#F5F1EB] focus:outline-none focus:border-[#D4AF37] cursor-pointer"
               >
@@ -393,14 +460,19 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
                 ))}
               </select>
 
-              <button
-                type="button"
-                onClick={onOpenMotels}
+              <a
+                href="/moteles"
+                onClick={(e) => {
+                  if (isPlainLeftClick(e)) {
+                    e.preventDefault();
+                    onOpenMotels();
+                  }
+                }}
                 className="px-3.5 py-2 rounded-lg bg-[#1A171D] hover:bg-[#D4AF37]/15 border border-[#D4AF37]/35 text-[#E5C668] text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
               >
                 <Bed className="w-3.5 h-3.5 text-[#D4AF37]" />
                 <span>Moteles</span>
-              </button>
+              </a>
             </div>
           </div>
         </div>
@@ -433,22 +505,28 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
       />
 
       {/* ===================================================================== */}
-      {/* CHILOÉ 8-COMMUNE QUICK GEOGRAPHIC BAR WITH LIVE COUNTERS              */}
+      {/* CHILOÉ 9-COMMUNE QUICK GEOGRAPHIC BAR WITH CRAWLABLE SEO LINKS        */}
       {/* ===================================================================== */}
-      <div className="border-b border-white/[0.06] bg-[#0D0B0F]">
+      <nav aria-label="Comunas de Chiloé" className="border-b border-white/[0.06] bg-[#0D0B0F]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex items-center gap-1.5 overflow-x-auto scrollbar-none">
           <span className="inline-flex items-center gap-1 text-[11px] uppercase tracking-[0.14em] text-[#D4AF37] font-semibold shrink-0 pr-2 border-r border-white/[0.08]">
             <MapPin className="w-3.5 h-3.5" />
             <span>Chiloé</span>
           </span>
-          {CHILOE_QUICK_COMMUNES.map((c) => {
+          {CHILOE_COMMUNE_ROUTES.map((c) => {
             const count = chiloeCommuneCounts[c.label] || 0;
             const isSelected = selectedComuna.toLowerCase().startsWith(c.label.toLowerCase());
             return (
-              <button
-                key={c.label}
-                type="button"
-                onClick={() => handleQuickCommuneToggle(c.label)}
+              <a
+                key={c.slug}
+                href={`/chiloe/${c.slug}`}
+                aria-current={isSelected ? 'page' : undefined}
+                onClick={(e) => {
+                  if (isPlainLeftClick(e)) {
+                    e.preventDefault();
+                    handleQuickCommuneToggle(c.slug, c.label);
+                  }
+                }}
                 className={`px-2.5 py-1.5 rounded-lg text-xs whitespace-nowrap shrink-0 transition-colors cursor-pointer border flex items-center gap-1.5 ${
                   isSelected
                     ? 'bg-[#D4AF37]/20 border-[#D4AF37]/60 text-[#E5C668] font-semibold'
@@ -457,24 +535,28 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
               >
                 <span>{c.label}</span>
                 <span className="text-[10px] font-mono tabular-nums text-[#A69F96]">{count}</span>
-              </button>
+              </a>
             );
           })}
         </div>
-      </div>
+      </nav>
 
       {/* ===================================================================== */}
       {/* TOP NUMBERED COLLECTIONS STRIP (ONLY WHEN LIVE PROFILES EXIST)        */}
       {/* Anti-duplication: hidden during 0-profile launch stage                */}
       {/* ===================================================================== */}
       {hasLiveProfiles && (
-        <div className="border-b border-white/[0.06] bg-[#09080A]">
+        <nav aria-label="Colecciones oficiales" className="border-b border-white/[0.06] bg-[#09080A]">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex items-center gap-2 overflow-x-auto scrollbar-none">
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedCategory('todas');
-                setActiveView('discover');
+            <a
+              href="/"
+              onClick={(e) => {
+                if (isPlainLeftClick(e)) {
+                  e.preventDefault();
+                  setSelectedCategory('todas');
+                  setActiveView('discover');
+                  onNavigateCategory?.(null);
+                }
               }}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer border ${
                 activeView !== 'categories' && selectedCategory === 'todas'
@@ -483,18 +565,21 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
               }`}
             >
               Portada VIP
-            </button>
+            </a>
 
             {EXACT_RELAX_SECTIONS.map((sec, idx) => {
               const indexLabel = String(idx + 1).padStart(2, '0');
               const isSelected = activeView !== 'categories' && selectedCategory === sec.id;
               return (
-                <button
+                <a
                   key={sec.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedCategory(sec.id);
-                    setActiveView('section');
+                  href={getCategoryPath(sec.id)}
+                  aria-current={isSelected ? 'page' : undefined}
+                  onClick={(e) => {
+                    if (isPlainLeftClick(e)) {
+                      e.preventDefault();
+                      handleSelectSectionFromGallery(sec.id);
+                    }
                   }}
                   className={`pl-1.5 pr-3 py-1 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer border flex items-center gap-2 ${
                     isSelected
@@ -516,11 +601,11 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
                     {indexLabel}
                   </span>
                   <span>{sec.title}</span>
-                </button>
+                </a>
               );
             })}
           </div>
-        </div>
+        </nav>
       )}
 
       {/* ===================================================================== */}
@@ -538,17 +623,21 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
             <section className="space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
                 <div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedCategory('todas');
-                      setActiveView('discover');
+                  <a
+                    href="/"
+                    onClick={(e) => {
+                      if (isPlainLeftClick(e)) {
+                        e.preventDefault();
+                        setSelectedCategory('todas');
+                        setActiveView('discover');
+                        onNavigateCategory?.(null);
+                      }
                     }}
                     className="text-xs text-[#D4AF37] hover:text-[#E5C668] inline-flex items-center gap-1.5 mb-2 cursor-pointer"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
                     <span>Volver a las 14 Colecciones</span>
-                  </button>
+                  </a>
                   <h2 className="font-editorial text-3xl sm:text-4xl font-semibold text-[#F5F1EB]">
                     {currentSectionData.title}
                   </h2>
@@ -772,17 +861,21 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
               {activeView === 'section' && selectedCategory !== 'todas' && (
                 <div className="flex items-baseline justify-between gap-3">
                   <div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedCategory('todas');
-                        setActiveView('discover');
+                    <a
+                      href="/"
+                      onClick={(e) => {
+                        if (isPlainLeftClick(e)) {
+                          e.preventDefault();
+                          setSelectedCategory('todas');
+                          setActiveView('discover');
+                          onNavigateCategory?.(null);
+                        }
                       }}
                       className="text-xs text-[#D4AF37] hover:text-[#E5C668] inline-flex items-center gap-1.5 mb-1 cursor-pointer"
                     >
                       <ArrowLeft className="w-3.5 h-3.5" />
                       <span>Volver a Portada VIP</span>
-                    </button>
+                    </a>
                     <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#F5F1EB]">
                       {currentSectionData.title}
                     </h2>
@@ -873,28 +966,56 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
       {/* QUIET EDITORIAL FOOTER                                                */}
       {/* ===================================================================== */}
       <footer className="mt-16 border-t border-white/[0.08] bg-[#070608] py-10 px-4 sm:px-6 lg:px-8 text-xs text-[#A69F96]">
-        <div className="max-w-7xl mx-auto space-y-5">
+        <div className="max-w-7xl mx-auto space-y-6">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-5 border-b border-white/[0.06]">
             <div>
               <span className="font-editorial text-xl font-semibold tracking-wider text-[#F5F1EB]">
                 RELAX <span className="text-[#D4AF37]">CHILOÉ</span>
               </span>
               <p className="text-xs text-[#A69F96] mt-1">
-                Directorio clasificado para adultos (+18) · Castro, Ancud, Quellón y Chile.
+                Directorio clasificado para adultos (+18) · Archipiélago de Chiloé y Chile.
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
-              <button onClick={onOpenForum} className="hover:text-[#F5F1EB] transition-colors cursor-pointer">
+              <a
+                href="/foro"
+                onClick={(e) => {
+                  if (isPlainLeftClick(e)) {
+                    e.preventDefault();
+                    onOpenForum();
+                  }
+                }}
+                className="hover:text-[#F5F1EB] transition-colors cursor-pointer"
+              >
                 Foro & Seguridad
-              </button>
-              <button onClick={onOpenStories} className="hover:text-[#F5F1EB] transition-colors cursor-pointer">
+              </a>
+              <a
+                href="/relatos"
+                onClick={(e) => {
+                  if (isPlainLeftClick(e)) {
+                    e.preventDefault();
+                    onOpenStories();
+                  }
+                }}
+                className="hover:text-[#F5F1EB] transition-colors cursor-pointer"
+              >
                 Relatos
-              </button>
-              <button onClick={onOpenMotels} className="hover:text-[#F5F1EB] transition-colors cursor-pointer">
+              </a>
+              <a
+                href="/moteles"
+                onClick={(e) => {
+                  if (isPlainLeftClick(e)) {
+                    e.preventDefault();
+                    onOpenMotels();
+                  }
+                }}
+                className="hover:text-[#F5F1EB] transition-colors cursor-pointer"
+              >
                 Guía de Moteles
-              </button>
+              </a>
               <button
+                type="button"
                 onClick={() => setIsGeneralReportOpen(true)}
                 className="text-rose-300 hover:text-rose-200 font-medium cursor-pointer inline-flex items-center gap-1.5"
               >
@@ -902,6 +1023,7 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
                 <span>Denuncia / Baja sin Registro</span>
               </button>
               <button
+                type="button"
                 onClick={() => setIsLegalModalOpen(true)}
                 className="text-[#D4AF37] hover:text-[#E5C668] font-medium cursor-pointer inline-flex items-center gap-1.5"
               >
@@ -911,6 +1033,46 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
               <PWAInstallButton />
             </div>
           </div>
+
+          {/* Discreet SEO Geographic Index: All 9 Chiloé Communes + Motels Guide */}
+          <nav
+            aria-label="Directorio local por comunas de Chiloé"
+            className="pb-5 border-b border-white/[0.06] space-y-2"
+          >
+            <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#D4AF37]/85">
+              Cobertura en el Archipiélago de Chiloé
+            </p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-[#A69F96]">
+              {CHILOE_COMMUNE_ROUTES.map((c) => (
+                <a
+                  key={c.slug}
+                  href={`/chiloe/${c.slug}`}
+                  onClick={(e) => {
+                    if (isPlainLeftClick(e)) {
+                      e.preventDefault();
+                      handleQuickCommuneToggle(c.slug, c.label);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }
+                  }}
+                  className="hover:text-[#E5C668] transition-colors"
+                >
+                  Avisos en {c.label}
+                </a>
+              ))}
+              <a
+                href="/moteles"
+                onClick={(e) => {
+                  if (isPlainLeftClick(e)) {
+                    e.preventDefault();
+                    onOpenMotels();
+                  }
+                }}
+                className="text-[#D6CFC6] hover:text-[#E5C668] transition-colors"
+              >
+                Guía de Moteles y Cabañas de Chiloé
+              </a>
+            </div>
+          </nav>
 
           <p className="text-[11px] leading-relaxed text-[#7E7870] max-w-4xl">
             Aviso Legal (Art. 367 Código Penal de Chile, Leyes 20.526, 21.430, 19.628 y 21.719):

@@ -38,6 +38,7 @@ export const CHILE_REGIONS: RegionData[] = [
       'Quemchi',
       'Curaco de Vélez',
       'Achao',
+      'Puqueldón',
     ],
   },
   {

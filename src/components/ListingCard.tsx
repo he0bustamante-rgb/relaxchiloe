@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Heart, PhoneCall, Play, ShieldCheck } from 'lucide-react';
 import { Listing } from '../types';
 import { isAvailableTodayActive } from '../utils/chileValidation';
+import { isPlainLeftClick } from '../utils/seoRoutes';
 
 interface ListingCardProps {
   listing: Listing;
@@ -75,25 +76,30 @@ export const ListingCard: React.FC<ListingCardProps> = ({
   const primaryPhoto = listing.thumbPhotos?.[0] || listing.photos[0];
   const shortComuna = listing.comuna.replace(/\s*\(.*?\)\s*/g, '').trim();
 
+  const profileHref = `/perfil/${listing.id}`;
+
   return (
     <article
-      onClick={() => onSelect(listing)}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onSelect(listing);
-        }
-      }}
-      className={`group relative aspect-[3/4] w-full rounded-xl sm:rounded-2xl overflow-hidden bg-[#131115] border transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] ${
+      className={`group relative aspect-[3/4] w-full rounded-xl sm:rounded-2xl overflow-hidden bg-[#131115] border transition-colors duration-200 cursor-pointer ${
         isVipOrElite
           ? 'border-[#D4AF37]/40 hover:border-[#D4AF37]/80'
           : 'border-white/[0.08] hover:border-[#D4AF37]/45'
       }`}
     >
+      {/* Real crawlable profile link covering the entire card without nesting interactive buttons */}
+      <a
+        href={profileHref}
+        onClick={(e) => {
+          if (isPlainLeftClick(e)) {
+            e.preventDefault();
+            onSelect(listing);
+          }
+        }}
+        aria-label={`Ver perfil de ${listing.name}, ${listing.age} años en ${shortComuna}`}
+        className="absolute inset-0 z-[5] rounded-xl sm:rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#D4AF37]"
+      />
       {/* Full-bleed 3:4 Portrait Photography (with subtle Ken Burns on VIP/Elite) */}
       {primaryPhoto && !imgFailed ? (
         <img
@@ -138,7 +144,7 @@ export const ListingCard: React.FC<ListingCardProps> = ({
       />
 
       {/* Top Row: Max 1 Priority Badge (Left) + Discreet Favorite (Right) */}
-      <div className="absolute top-2.5 inset-x-2.5 z-10 flex items-center justify-between gap-2">
+      <div className="absolute top-2.5 inset-x-2.5 z-10 flex items-center justify-between gap-2 pointer-events-none">
         <div>
           {priorityBadge && (
             <span
@@ -157,7 +163,7 @@ export const ListingCard: React.FC<ListingCardProps> = ({
               e.stopPropagation();
               onToggleFavorite(listing.id);
             }}
-            className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full backdrop-blur-md border flex items-center justify-center transition-colors cursor-pointer ${
+            className={`pointer-events-auto w-8 h-8 sm:w-9 sm:h-9 rounded-full backdrop-blur-md border flex items-center justify-center transition-colors cursor-pointer ${
               isFavorite
                 ? 'bg-[#9F1239] border-[#BE123C] text-white'
                 : 'bg-[#09080A]/65 border-white/15 text-white/85 hover:text-white hover:bg-[#09080A]/90'
@@ -186,7 +192,7 @@ export const ListingCard: React.FC<ListingCardProps> = ({
       </button>
 
       {/* Bottom 2-Line Editorial Metadata Overlay */}
-      <div className="absolute bottom-0 inset-x-0 z-10 p-2.5 sm:p-3.5 space-y-0.5">
+      <div className="absolute bottom-0 inset-x-0 z-[6] p-2.5 sm:p-3.5 space-y-0.5 pointer-events-none">
         {/* Line 1: Name + Age + Verified E-KYC Icon */}
         <div className="flex items-center gap-1.5 min-w-0">
           <h3 className="font-editorial text-lg sm:text-[21px] font-semibold text-[#F5F1EB] group-hover:text-[#E5C668] transition-colors leading-tight truncate">

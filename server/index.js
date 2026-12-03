@@ -4,10 +4,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
+import compression from 'compression';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import multer from 'multer';
 import cron from 'node-cron';
+import {
+  canonicalRedirectMiddleware,
+  handleRobotsTxt,
+  handleSitemapXml,
+  injectSeoIntoHtml,
+  resolveSeoRoute,
+} from './seo.js';
 import {
   db,
   ROOT_DIR,
@@ -292,13 +300,29 @@ export function createApp({ serveProductionStatic = process.env.NODE_ENV === 'pr
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
-  app.use((_req, res, next) => {
+  app.use(compression());
+  app.use(canonicalRedirectMiddleware);
+  app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    if (
+      req.path === '/api' ||
+      req.path.startsWith('/api/') ||
+      req.path === '/admin' ||
+      req.path.startsWith('/admin/') ||
+      req.path === '/admin-portal' ||
+      req.path.startsWith('/admin-portal/')
+    ) {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    }
     next();
   });
   app.use(express.json({ limit: '2mb' }));
+
+  // Dynamic SEO endpoints (always live from SQLite, never stale static files)
+  app.get('/robots.txt', handleRobotsTxt);
+  app.get('/sitemap.xml', handleSitemapXml);
 
   const loginLimiter = createRateLimiter({
     windowMs: 15 * 60 * 1000,
@@ -2320,11 +2344,43 @@ export function createApp({ serveProductionStatic = process.env.NODE_ENV === 'pr
     res.status(404).json({ error: 'Endpoint de API no encontrado.' });
   });
 
-  // Production: serve Vite build (../dist) with SPA fallback for all clean routes
+  // Production: serve Vite build (../dist) with immutable asset cache + lightweight SSR SEO injection
   if (serveProductionStatic && fs.existsSync(DIST_DIR)) {
-    app.use(express.static(DIST_DIR));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(DIST_DIR, 'index.html'));
+    const distAssetsDir = path.join(DIST_DIR, 'assets');
+    if (fs.existsSync(distAssetsDir)) {
+      app.use(
+        '/assets',
+        express.static(distAssetsDir, {
+          dotfiles: 'deny',
+          index: false,
+          maxAge: '365d',
+          immutable: true,
+        })
+      );
+    }
+
+    app.use(
+      express.static(DIST_DIR, {
+        dotfiles: 'deny',
+        index: false,
+        maxAge: '1h',
+      })
+    );
+
+    const distIndexPath = path.join(DIST_DIR, 'index.html');
+    const cachedTemplate = fs.existsSync(distIndexPath)
+      ? fs.readFileSync(distIndexPath, 'utf-8')
+      : null;
+
+    app.get('*', (req, res) => {
+      const template = cachedTemplate || fs.readFileSync(distIndexPath, 'utf-8');
+      const seo = resolveSeoRoute(req.path);
+      if (seo.xRobotsHeader) {
+        res.setHeader('X-Robots-Tag', seo.xRobotsHeader);
+      }
+      res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+      const html = injectSeoIntoHtml(template, seo);
+      res.status(seo.status).type('text/html; charset=utf-8').send(html);
     });
   }
 

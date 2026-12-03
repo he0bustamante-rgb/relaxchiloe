@@ -10,7 +10,12 @@ export const AgeGateModal: React.FC<AgeGateModalProps> = ({ isOpen, onConfirm })
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-md animate-fade-in">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="age-gate-title"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-md animate-fade-in"
+    >
       <div className="relative w-full max-w-lg bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6 sm:p-8 text-center text-slate-100">
         <div className="mx-auto w-16 h-16 rounded-full bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-rose-500 mb-5">
           <ShieldAlert className="w-9 h-9" />
@@ -20,7 +25,7 @@ export const AgeGateModal: React.FC<AgeGateModalProps> = ({ isOpen, onConfirm })
           Advertencia de Contenido +18
         </span>
 
-        <h2 className="text-2xl font-bold tracking-tight text-white mb-3">
+        <h2 id="age-gate-title" className="text-2xl font-bold tracking-tight text-white mb-3">
           Bienvenido a RelaxChiloé Portal
         </h2>
 
