@@ -22,6 +22,7 @@ import {
   hasAnyOwnerAdmin,
   isEnvAdminConfigured,
   mapAdminRow,
+  mapAdminStoryRow,
   mapKycRow,
   mapListingRow,
   mapMotelRow,
@@ -521,9 +522,33 @@ export function createApp({ serveProductionStatic = process.env.NODE_ENV === 'pr
         return;
       }
 
-      const scope = req.body?.scope === 'motel' ? 'motel' : 'listing';
-      if (scope === 'motel' && !req.user.isAdmin) {
-        res.status(403).json({ error: 'Solo administración puede subir fotos de moteles.' });
+      const rawScope = req.body?.scope;
+      const scope =
+        rawScope === 'motel'
+          ? 'motel'
+          : rawScope === 'site_media'
+          ? 'site_media'
+          : 'listing';
+      if ((scope === 'motel' || scope === 'site_media') && !req.user.isAdmin) {
+        res.status(403).json({ error: 'Solo administración puede subir este tipo de fotografía.' });
+        return;
+      }
+
+      if (scope === 'site_media') {
+        const fileName = sanitizeFileName(
+          `${req.body?.kind ? sanitizeId(req.body.kind) : 'media'}_${Date.now()}_${crypto.randomBytes(3).toString('hex')}.${detected.ext}`
+        );
+        const finalPath = safeResolveWithin(PUBLIC_SITE_MEDIA_DIR, fileName);
+        if (!finalPath) {
+          res.status(400).json({ error: 'Nombre de archivo inválido.' });
+          return;
+        }
+        fs.writeFileSync(finalPath, req.file.buffer);
+        res.status(201).json({
+          url: `/uploads/public/site-media/${fileName}`,
+          fileName,
+          targetId: 'site_media',
+        });
         return;
       }
 
@@ -587,6 +612,29 @@ export function createApp({ serveProductionStatic = process.env.NODE_ENV === 'pr
         return;
       }
 
+      if (req.body?.scope === 'site_media') {
+        if (!req.user.isAdmin) {
+          res.status(403).json({ error: 'Solo administración puede subir videos de portada/stories.' });
+          return;
+        }
+        const fileName = sanitizeFileName(
+          `storyvid_${Date.now()}_${crypto.randomBytes(3).toString('hex')}.${detected.ext}`
+        );
+        const finalPath = safeResolveWithin(PUBLIC_SITE_MEDIA_DIR, fileName);
+        if (!finalPath) {
+          res.status(400).json({ error: 'Nombre de archivo inválido.' });
+          return;
+        }
+        fs.writeFileSync(finalPath, req.file.buffer);
+        res.status(201).json({
+          url: `/uploads/public/site-media/${fileName}`,
+          storagePath: `public/site-media/${fileName}`,
+          fileName,
+          targetId: 'site_media',
+        });
+        return;
+      }
+
       const targetId = sanitizeId(req.body?.targetId || generateSafeId('ad'));
       if (!targetId) {
         res.status(400).json({ error: 'Identificador de anuncio inválido.' });
@@ -627,21 +675,36 @@ export function createApp({ serveProductionStatic = process.env.NODE_ENV === 'pr
   // SITE MEDIA HERO / BANNER / STORY VIDEO SLOTS (PUBLIC READ + ADMIN WRITE)
   // ===========================================================================
   app.get('/api/site-media', (_req, res) => {
-    const rows = db.prepare('SELECT slotKey, videoUrl, updatedAt FROM site_media_slots').all();
+    const rows = db
+      .prepare('SELECT slotKey, videoUrl, imageUrl, title, subtitle, linkUrl, updatedAt FROM site_media_slots')
+      .all();
     const slots = {};
     for (const row of rows) {
-      if (
-        ALLOWED_SITE_MEDIA_SLOTS.has(row.slotKey) &&
-        typeof row.videoUrl === 'string' &&
-        row.videoUrl.startsWith('/uploads/public/site-media/')
-      ) {
+      if (!ALLOWED_SITE_MEDIA_SLOTS.has(row.slotKey)) continue;
+      const validVideo =
+        typeof row.videoUrl === 'string' && row.videoUrl.startsWith('/uploads/public/site-media/')
+          ? row.videoUrl
+          : '';
+      const validImage =
+        typeof row.imageUrl === 'string' && row.imageUrl.startsWith('/uploads/public/')
+          ? row.imageUrl
+          : undefined;
+      if (validVideo || validImage || row.title) {
         slots[row.slotKey] = {
-          videoUrl: row.videoUrl,
+          videoUrl: validVideo,
+          imageUrl: validImage,
+          title: row.title || undefined,
+          subtitle: row.subtitle || undefined,
+          linkUrl: row.linkUrl || undefined,
           updatedAt: row.updatedAt,
         };
       }
     }
-    res.json({ slots });
+    const directStories = db
+      .prepare('SELECT * FROM admin_stories ORDER BY createdAt DESC LIMIT 20')
+      .all()
+      .map(mapAdminStoryRow);
+    res.json({ slots, directStories });
   });
 
   app.post('/api/admin/site-media/:slotKey', requireAdmin, (req, res) => {
@@ -2335,6 +2398,673 @@ export function createApp({ serveProductionStatic = process.env.NODE_ENV === 'pr
       'Moderador Secundario Revocado',
       'warning',
       `Se revocó acceso administrativo a ${target?.email || targetUid}.`
+    );
+    res.json({ ok: true });
+  });
+
+  // ===========================================================================
+  // ADMIN DIRECT PUBLISH MODULE (BYPASSES MODERATION & E-KYC — ADMIN RBAC ONLY)
+  // ===========================================================================
+  const isSafePublicLinkOrPath = (raw) => {
+    if (!raw || typeof raw !== 'string') return false;
+    const trimmed = raw.trim();
+    if (!trimmed) return false;
+    if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return true;
+    try {
+      const parsed = new URL(trimmed);
+      return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    } catch {
+      return false;
+    }
+  };
+
+  const isSafeMediaRef = (raw) => {
+    if (!raw || typeof raw !== 'string') return false;
+    const trimmed = raw.trim();
+    return trimmed.startsWith('/uploads/public/') || trimmed.startsWith('data:image/');
+  };
+
+  app.get('/api/admin/users', requireAdmin, (_req, res) => {
+    const rows = db
+      .prepare(
+        'SELECT uid, email, displayName, role, isOwner, createdAt FROM users ORDER BY createdAt DESC LIMIT 200'
+      )
+      .all();
+    res.json({
+      users: rows.map((u) => ({
+        uid: u.uid,
+        email: u.email,
+        displayName: u.displayName,
+        role: u.role,
+        isOwner: Boolean(u.isOwner),
+        createdAt: Number(u.createdAt) || Date.now(),
+      })),
+    });
+  });
+
+  app.post('/api/admin/direct-profile', requireAdmin, (req, res) => {
+    const body = req.body || {};
+    const now = Date.now();
+
+    // 1. Validate mandatory minimum age >= 18
+    const parsedAge = Number(body.age);
+    if (!Number.isFinite(parsedAge) || parsedAge < 18 || parsedAge > 80) {
+      res.status(400).json({ error: 'La edad debe ser obligatoriamente igual o mayor a 18 años.' });
+      return;
+    }
+
+    const name = clampString(body.name, 80);
+    const title = clampString(body.title, 160);
+    const description = clampString(body.description, 2500);
+    const region = clampString(body.region || 'chiloe', 60);
+    const comuna = clampString(body.comuna || 'Castro (Centro)', 80);
+    const category = clampString(body.category || 'elite', 60);
+    const phone = clampString(body.phone || '', 40);
+    const whatsappDigits = String(body.whatsapp || phone).replace(/\D/g, '').slice(0, 20);
+    const schedule = clampString(body.schedule || 'Lunes a Domingo 10:00 a 22:00 hrs', 120);
+
+    if (name.length < 2) {
+      res.status(400).json({ error: 'Ingresa un nombre artístico válido (mínimo 2 caracteres).' });
+      return;
+    }
+    if (title.length < 4) {
+      res.status(400).json({ error: 'Ingresa un titular breve para el perfil.' });
+      return;
+    }
+    if (description.length < 10) {
+      res.status(400).json({ error: 'Ingresa una descripción de al menos 10 caracteres.' });
+      return;
+    }
+
+    const rawPhotos = Array.isArray(body.photos) ? body.photos.filter(isSafeMediaRef).slice(0, 8) : [];
+    const rawThumbs = Array.isArray(body.thumbPhotos)
+      ? body.thumbPhotos.filter(isSafeMediaRef).slice(0, 8)
+      : rawPhotos;
+    if (rawPhotos.length === 0) {
+      res.status(400).json({ error: 'Debes subir al menos 1 fotografía para publicar el perfil.' });
+      return;
+    }
+
+    const videoUrl =
+      typeof body.videoUrl === 'string' && body.videoUrl.startsWith('/uploads/public/')
+        ? clampString(body.videoUrl, 300)
+        : null;
+    const videoStoragePath =
+      videoUrl && typeof body.videoStoragePath === 'string'
+        ? clampString(body.videoStoragePath, 300)
+        : null;
+
+    // 2. Resolve or create owner account (always verified immediately)
+    let ownerId = req.user.uid;
+    let createdCredentials = null;
+    const accountMode = body.accountMode === 'create' || body.createAccount === true
+      ? 'create'
+      : body.accountMode === 'existing'
+      ? 'existing'
+      : 'admin';
+
+    if (accountMode === 'create') {
+      const acc = body.account || {};
+      const email = clampString(acc.email || body.accountEmail, 254).toLowerCase();
+      const password = String(acc.password || body.accountPassword || '');
+      const displayName = clampString(acc.displayName || body.accountDisplayName || name, 80);
+
+      if (!email.includes('@') || email.length < 5) {
+        res.status(400).json({ error: 'Ingresa un correo electrónico válido para la nueva cuenta.' });
+        return;
+      }
+      if (password.length < 6) {
+        res.status(400).json({ error: 'La contraseña de la nueva cuenta debe tener al menos 6 caracteres.' });
+        return;
+      }
+
+      const existingUser = db.prepare('SELECT uid FROM users WHERE email = ?').get(email);
+      if (existingUser) {
+        res.status(409).json({
+          error: 'Ese correo ya tiene una cuenta registrada. Elige "Cuenta existente" o usa otro correo.',
+        });
+        return;
+      }
+
+      const newUid = generateSafeId('usr');
+      const passwordHash = bcrypt.hashSync(password, 10);
+      db.prepare(
+        `INSERT INTO users (uid, email, passwordHash, displayName, role, isOwner, email_verified, favoritesJson, createdAt, updatedAt)
+         VALUES (?, ?, ?, ?, 'user', 0, 1, '[]', ?, ?)`
+      ).run(newUid, email, passwordHash, displayName, now, now);
+
+      ownerId = newUid;
+      createdCredentials = {
+        uid: newUid,
+        email,
+        password,
+        displayName,
+      };
+    } else if (accountMode === 'existing' && body.ownerUid) {
+      const targetUid = sanitizeId(body.ownerUid);
+      const foundUser = db.prepare('SELECT uid FROM users WHERE uid = ?').get(targetUid);
+      if (!foundUser) {
+        res.status(404).json({ error: 'La cuenta seleccionada no existe.' });
+        return;
+      }
+      ownerId = foundUser.uid;
+    }
+
+    // 3. Direct active listing insert (status = 'active', created_by_admin = 1, kyc_bypass_admin = 1)
+    const listingId = sanitizeId(body.listingId || generateSafeId('ad')) || generateSafeId('ad');
+    const isVerified = body.isVerified !== false;
+    const isVIP = Boolean(body.isVIP);
+    const isTop = Boolean(body.isTop);
+    const isElite = Boolean(body.isElite);
+    const tier = isElite
+      ? 'elite'
+      : isVIP
+      ? 'vip'
+      : isTop
+      ? 'top'
+      : body.tier && ['standard', 'featured', 'top', 'vip', 'elite'].includes(body.tier)
+      ? body.tier
+      : 'standard';
+    const planId = isVIP || isElite ? 'vip_top' : isTop ? 'destacado' : 'basic';
+    const durationDays = Math.min(365, Math.max(1, Number(body.durationDays) || 30));
+    const expiresAt = now + durationDays * 24 * 60 * 60 * 1000;
+    const availableTodayUntil = body.availableToday ? now + 6 * 60 * 60 * 1000 : 0;
+    const services = Array.isArray(body.services)
+      ? body.services.map((s) => clampString(s, 80)).filter(Boolean).slice(0, 20)
+      : [];
+    const tags = Array.isArray(body.tags)
+      ? body.tags.map((t) => clampString(t, 60)).filter(Boolean).slice(0, 10)
+      : [];
+    const hourlyRateCLP = Math.max(0, Math.min(5000000, Number(body.hourlyRateCLP) || 0));
+    const halfHourRateCLP =
+      body.halfHourRateCLP !== undefined && body.halfHourRateCLP !== ''
+        ? Math.max(0, Math.min(5000000, Number(body.halfHourRateCLP) || 0))
+        : null;
+    const providerType = body.providerType === 'agencia' ? 'agencia' : 'independiente';
+    const nationality = clampString(body.nationality || 'Chilena', 60);
+    const includesPlace = body.includesPlace !== false ? 1 : 0;
+    const doesHomeDelivery = body.doesHomeDelivery ? 1 : 0;
+    const publishedAt = new Date(now).toISOString().split('T')[0];
+
+    db.prepare(
+      `INSERT INTO listings (
+        id, ownerId, name, age, birthDate, category, tier, tagsJson, providerType, agencyName,
+        region, comuna, title, description, photosJson, thumbPhotosJson, videoUrl, videoStoragePath,
+        phone, whatsapp, hourlyRateCLP, halfHourRateCLP, rateUSD, servicesJson, whatTheyOfferDetailsJson,
+        nationality, heightCm, hairColor, includesPlace, doesHomeDelivery, isVerified, verifiedAt,
+        isVIP, isTop, isElite, planId, viewsCount, whatsappClicks, rating, reviewsCount, schedule,
+        publishedAt, bumpedAt, availableTodayUntil, expiresAt, pendingChangesJson, renewalRequestJson,
+        status, rejectionReason, created_by_admin, kyc_bypass_admin, createdAt, updatedAt
+      ) VALUES (
+        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+        ?, ?, ?, ?, ?, ?, ?, ?,
+        ?, ?, ?, ?, ?, ?, ?,
+        ?, ?, ?, ?, ?, ?, ?,
+        ?, ?, ?, ?, 0, 0, 5.0, 0, ?,
+        ?, ?, ?, ?, NULL, NULL,
+        'active', NULL, 1, 1, ?, ?
+      )`
+    ).run(
+      listingId,
+      ownerId,
+      name,
+      Math.floor(parsedAge),
+      null,
+      category,
+      tier,
+      JSON.stringify(tags),
+      providerType,
+      body.agencyName ? clampString(body.agencyName, 100) : null,
+      region,
+      comuna,
+      title,
+      description,
+      JSON.stringify(rawPhotos),
+      JSON.stringify(rawThumbs),
+      videoUrl,
+      videoStoragePath,
+      phone || `+${whatsappDigits}`,
+      whatsappDigits || phone.replace(/\D/g, ''),
+      hourlyRateCLP,
+      halfHourRateCLP,
+      null,
+      JSON.stringify(services),
+      null,
+      nationality,
+      null,
+      null,
+      includesPlace,
+      doesHomeDelivery,
+      isVerified ? 1 : 0,
+      isVerified ? now : null,
+      isVIP ? 1 : 0,
+      isTop ? 1 : 0,
+      isElite ? 1 : 0,
+      planId,
+      schedule,
+      publishedAt,
+      now,
+      availableTodayUntil,
+      expiresAt,
+      now,
+      now
+    );
+
+    const createdRow = db.prepare('SELECT * FROM listings WHERE id = ?').get(listingId);
+
+    writeSecurityLogEntry(
+      req.user.uid,
+      req.user.email,
+      'Publicación Directa Admin',
+      'success',
+      `Perfil "${name}" (${comuna}, ${durationDays}d) publicado directo sin aprobación${
+        createdCredentials ? ` + cuenta creada (${createdCredentials.email})` : ''
+      }.`
+    );
+
+    res.status(201).json({
+      id: listingId,
+      listing: mapListingRow(createdRow),
+      createdCredentials,
+    });
+  });
+
+  app.patch('/api/admin/direct-profile/:id', requireAdmin, (req, res) => {
+    const id = sanitizeId(req.params.id);
+    const existing = db.prepare('SELECT * FROM listings WHERE id = ?').get(id);
+    if (!existing) {
+      res.status(404).json({ error: 'Perfil no encontrado.' });
+      return;
+    }
+
+    const body = req.body || {};
+    const now = Date.now();
+
+    let nextAge = Number(existing.age);
+    if (body.age !== undefined) {
+      const parsedAge = Number(body.age);
+      if (!Number.isFinite(parsedAge) || parsedAge < 18 || parsedAge > 80) {
+        res.status(400).json({ error: 'La edad debe ser mayor o igual a 18 años.' });
+        return;
+      }
+      nextAge = Math.floor(parsedAge);
+    }
+
+    const nextName = body.name !== undefined ? clampString(body.name, 80) : existing.name;
+    const nextTitle = body.title !== undefined ? clampString(body.title, 160) : existing.title;
+    const nextDesc =
+      body.description !== undefined ? clampString(body.description, 2500) : existing.description;
+    const nextRegion = body.region !== undefined ? clampString(body.region, 60) : existing.region;
+    const nextComuna = body.comuna !== undefined ? clampString(body.comuna, 80) : existing.comuna;
+    const nextCategory =
+      body.category !== undefined ? clampString(body.category, 60) : existing.category;
+    const nextPhone = body.phone !== undefined ? clampString(body.phone, 40) : existing.phone;
+    const nextWhatsapp =
+      body.whatsapp !== undefined
+        ? String(body.whatsapp).replace(/\D/g, '').slice(0, 20)
+        : existing.whatsapp;
+    const nextSchedule =
+      body.schedule !== undefined ? clampString(body.schedule, 120) : existing.schedule;
+    const nextHourly =
+      body.hourlyRateCLP !== undefined
+        ? Math.max(0, Math.min(5000000, Number(body.hourlyRateCLP) || 0))
+        : existing.hourlyRateCLP;
+    const nextHalfHour =
+      body.halfHourRateCLP !== undefined
+        ? body.halfHourRateCLP === null || body.halfHourRateCLP === ''
+          ? null
+          : Math.max(0, Math.min(5000000, Number(body.halfHourRateCLP) || 0))
+        : existing.halfHourRateCLP;
+    const nextProviderType =
+      body.providerType !== undefined
+        ? body.providerType === 'agencia'
+          ? 'agencia'
+          : 'independiente'
+        : existing.providerType;
+    const nextNationality =
+      body.nationality !== undefined ? clampString(body.nationality, 60) : existing.nationality;
+    const nextIncludesPlace =
+      body.includesPlace !== undefined ? (body.includesPlace ? 1 : 0) : existing.includesPlace;
+    const nextDoesHomeDelivery =
+      body.doesHomeDelivery !== undefined
+        ? body.doesHomeDelivery
+          ? 1
+          : 0
+        : existing.doesHomeDelivery;
+
+    const nextPhotosJson = Array.isArray(body.photos)
+      ? JSON.stringify(body.photos.filter(isSafeMediaRef).slice(0, 8))
+      : existing.photosJson;
+    const nextThumbsJson = Array.isArray(body.thumbPhotos)
+      ? JSON.stringify(body.thumbPhotos.filter(isSafeMediaRef).slice(0, 8))
+      : Array.isArray(body.photos)
+      ? nextPhotosJson
+      : existing.thumbPhotosJson;
+
+    const nextServicesJson = Array.isArray(body.services)
+      ? JSON.stringify(body.services.map((s) => clampString(s, 80)).filter(Boolean).slice(0, 20))
+      : existing.servicesJson;
+    const nextTagsJson = Array.isArray(body.tags)
+      ? JSON.stringify(body.tags.map((t) => clampString(t, 60)).filter(Boolean).slice(0, 10))
+      : existing.tagsJson;
+
+    let nextVideoUrl = existing.videoUrl;
+    let nextVideoStoragePath = existing.videoStoragePath;
+    if (body.videoUrl === null || body.videoUrl === '') {
+      nextVideoUrl = null;
+      nextVideoStoragePath = null;
+    } else if (typeof body.videoUrl === 'string' && body.videoUrl.startsWith('/uploads/public/')) {
+      nextVideoUrl = clampString(body.videoUrl, 300);
+      nextVideoStoragePath =
+        typeof body.videoStoragePath === 'string'
+          ? clampString(body.videoStoragePath, 300)
+          : existing.videoStoragePath;
+    }
+
+    const nextIsVerified =
+      body.isVerified !== undefined ? (body.isVerified ? 1 : 0) : existing.isVerified;
+    const nextIsVIP = body.isVIP !== undefined ? (body.isVIP ? 1 : 0) : existing.isVIP;
+    const nextIsTop = body.isTop !== undefined ? (body.isTop ? 1 : 0) : existing.isTop;
+    const nextIsElite = body.isElite !== undefined ? (body.isElite ? 1 : 0) : existing.isElite;
+    const nextTier = nextIsElite
+      ? 'elite'
+      : nextIsVIP
+      ? 'vip'
+      : nextIsTop
+      ? 'top'
+      : body.tier && ['standard', 'featured', 'top', 'vip', 'elite'].includes(body.tier)
+      ? body.tier
+      : existing.tier || 'standard';
+
+    let nextStatus = existing.status;
+    if (
+      typeof body.status === 'string' &&
+      ['active', 'paused', 'pending', 'rejected', 'expired'].includes(body.status)
+    ) {
+      nextStatus = body.status;
+    }
+
+    let nextExpiresAt = existing.expiresAt;
+    if (body.extendDays !== undefined) {
+      const days = Math.min(365, Math.max(1, Number(body.extendDays) || 30));
+      const baseMs = Math.max(now, Number(existing.expiresAt) || now);
+      nextExpiresAt = baseMs + days * 24 * 60 * 60 * 1000;
+      if (nextStatus === 'expired') nextStatus = 'active';
+    } else if (body.durationDays !== undefined) {
+      const days = Math.min(365, Math.max(1, Number(body.durationDays) || 30));
+      nextExpiresAt = now + days * 24 * 60 * 60 * 1000;
+    } else if (body.expiresAt !== undefined) {
+      nextExpiresAt = Number(body.expiresAt) || existing.expiresAt;
+    }
+
+    let nextAvailableTodayUntil = existing.availableTodayUntil;
+    if (body.availableToday === true) {
+      nextAvailableTodayUntil = now + 6 * 60 * 60 * 1000;
+    } else if (body.availableToday === false) {
+      nextAvailableTodayUntil = 0;
+    }
+
+    const nextBumpedAt = body.bumpNow ? now : existing.bumpedAt;
+
+    db.prepare(
+      `UPDATE listings SET
+        name = ?, age = ?, category = ?, tier = ?, tagsJson = ?, providerType = ?,
+        region = ?, comuna = ?, title = ?, description = ?, photosJson = ?, thumbPhotosJson = ?,
+        videoUrl = ?, videoStoragePath = ?, phone = ?, whatsapp = ?,
+        hourlyRateCLP = ?, halfHourRateCLP = ?, servicesJson = ?, nationality = ?,
+        includesPlace = ?, doesHomeDelivery = ?, isVerified = ?, verifiedAt = ?,
+        isVIP = ?, isTop = ?, isElite = ?, schedule = ?, bumpedAt = ?,
+        availableTodayUntil = ?, expiresAt = ?, status = ?, pendingChangesJson = NULL, updatedAt = ?
+       WHERE id = ?`
+    ).run(
+      nextName,
+      nextAge,
+      nextCategory,
+      nextTier,
+      nextTagsJson,
+      nextProviderType,
+      nextRegion,
+      nextComuna,
+      nextTitle,
+      nextDesc,
+      nextPhotosJson,
+      nextThumbsJson,
+      nextVideoUrl,
+      nextVideoStoragePath,
+      nextPhone,
+      nextWhatsapp,
+      nextHourly,
+      nextHalfHour,
+      nextServicesJson,
+      nextNationality,
+      nextIncludesPlace,
+      nextDoesHomeDelivery,
+      nextIsVerified,
+      nextIsVerified ? existing.verifiedAt || now : null,
+      nextIsVIP,
+      nextIsTop,
+      nextIsElite,
+      nextSchedule,
+      nextBumpedAt,
+      nextAvailableTodayUntil,
+      nextExpiresAt,
+      nextStatus,
+      now,
+      id
+    );
+
+    const updated = db.prepare('SELECT * FROM listings WHERE id = ?').get(id);
+
+    writeSecurityLogEntry(
+      req.user.uid,
+      req.user.email,
+      'Edición Directa Admin',
+      'info',
+      `Perfil "${nextName}" (${id}) actualizado al instante sin re-moderación.`
+    );
+
+    res.json({ ok: true, listing: mapListingRow(updated) });
+  });
+
+  app.post('/api/admin/direct-content', requireAdmin, (req, res) => {
+    const body = req.body || {};
+    const contentType = String(body.contentType || '').trim();
+    const now = Date.now();
+    const dateLabel = new Date(now).toLocaleDateString('es-CL');
+
+    if (contentType === 'story_916') {
+      const label = clampString(body.label || 'Chiloé VIP', 40);
+      const caption = clampString(body.caption || '', 260);
+      const listingId = body.listingId ? sanitizeId(body.listingId) : null;
+      const imageUrl = isSafeMediaRef(body.imageUrl) ? clampString(body.imageUrl, 300) : null;
+      const videoUrl =
+        typeof body.videoUrl === 'string' && body.videoUrl.startsWith('/uploads/public/')
+          ? clampString(body.videoUrl, 300)
+          : null;
+      const linkUrl = isSafePublicLinkOrPath(body.linkUrl) ? clampString(body.linkUrl, 300) : null;
+
+      if (!imageUrl && !videoUrl) {
+        res.status(400).json({ error: 'Sube una fotografía o un video MP4/WebM para la Story 9:16.' });
+        return;
+      }
+
+      const id = generateSafeId('story916');
+      db.prepare(
+        `INSERT INTO admin_stories (id, listingId, label, caption, imageUrl, videoUrl, linkUrl, createdBy, createdAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(id, listingId, label, caption || label, imageUrl, videoUrl, linkUrl, req.user.email, now);
+
+      const created = db.prepare('SELECT * FROM admin_stories WHERE id = ?').get(id);
+      writeSecurityLogEntry(
+        req.user.uid,
+        req.user.email,
+        'Contenido Directo Admin',
+        'success',
+        `Story 9:16 "${label}" publicada directo en portada.`
+      );
+      res.status(201).json({ ok: true, story: mapAdminStoryRow(created) });
+      return;
+    }
+
+    if (contentType === 'banner_slide') {
+      const slotKey = sanitizeId(body.slotKey || 'slide_1_vip');
+      const allowedBannerSlots = new Set([
+        'slide_1_vip',
+        'slide_2_motels',
+        'slide_3_masajes',
+        'slide_4_video',
+      ]);
+      if (!allowedBannerSlots.has(slotKey)) {
+        res.status(400).json({ error: 'Lámina de banner inválida (elige lámina 1 a 4).' });
+        return;
+      }
+
+      const existing = db.prepare('SELECT * FROM site_media_slots WHERE slotKey = ?').get(slotKey);
+      const videoUrl =
+        body.videoUrl === ''
+          ? ''
+          : typeof body.videoUrl === 'string' && body.videoUrl.startsWith('/uploads/public/site-media/')
+          ? clampString(body.videoUrl, 300)
+          : existing?.videoUrl || '';
+      const imageUrl =
+        body.imageUrl === ''
+          ? null
+          : isSafeMediaRef(body.imageUrl)
+          ? clampString(body.imageUrl, 300)
+          : existing?.imageUrl || null;
+      const title =
+        body.title !== undefined ? clampString(body.title, 120) || null : existing?.title || null;
+      const subtitle =
+        body.subtitle !== undefined
+          ? clampString(body.subtitle, 240) || null
+          : existing?.subtitle || null;
+      const linkUrl =
+        body.linkUrl === ''
+          ? null
+          : isSafePublicLinkOrPath(body.linkUrl)
+          ? clampString(body.linkUrl, 300)
+          : existing?.linkUrl || null;
+
+      if (!videoUrl && !imageUrl && !title) {
+        res.status(400).json({ error: 'Sube una foto/video o ingresa un título para actualizar la lámina.' });
+        return;
+      }
+
+      const storagePath = videoUrl
+        ? `public/site-media/${path.basename(videoUrl)}`
+        : existing?.storagePath || '';
+
+      db.prepare(
+        `INSERT INTO site_media_slots (slotKey, videoUrl, storagePath, imageUrl, title, subtitle, linkUrl, updatedBy, updatedAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(slotKey) DO UPDATE SET
+           videoUrl = excluded.videoUrl,
+           storagePath = excluded.storagePath,
+           imageUrl = excluded.imageUrl,
+           title = excluded.title,
+           subtitle = excluded.subtitle,
+           linkUrl = excluded.linkUrl,
+           updatedBy = excluded.updatedBy,
+           updatedAt = excluded.updatedAt`
+      ).run(slotKey, videoUrl, storagePath, imageUrl, title, subtitle, linkUrl, req.user.email, now);
+
+      writeSecurityLogEntry(
+        req.user.uid,
+        req.user.email,
+        'Contenido Directo Admin',
+        'success',
+        `Banner panorámico "${slotKey}" actualizado directamente por administración.`
+      );
+      res.status(201).json({ ok: true, slotKey, videoUrl, imageUrl, title, subtitle, linkUrl });
+      return;
+    }
+
+    if (contentType === 'forum_topic') {
+      const title = clampString(body.title, 150);
+      const content = clampString(body.content, 3000);
+      const comuna = clampString(body.comuna || 'Castro', 80);
+      const allowedCats = ['experiencias', 'seguridad', 'preguntas', 'lista_negra'];
+      const category = allowedCats.includes(body.category) ? body.category : 'seguridad';
+      const isPinned = body.isPinned !== false ? 1 : 0;
+      const author = clampString(body.author || req.user.displayName || 'Administración RelaxChiloé', 80);
+
+      if (title.length < 4 || content.length < 10) {
+        res.status(400).json({ error: 'Ingresa un título (mín. 4) y contenido (mín. 10) para el tema del foro.' });
+        return;
+      }
+
+      const id = generateSafeId('topic');
+      db.prepare(
+        `INSERT INTO forum_topics (
+          id, authorId, author, title, category, comuna, content,
+          repliesCount, viewsCount, lastActivity, isPinned, status, createdAt, updatedAt
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, 'Recién publicado', ?, 'visible', ?, ?)`
+      ).run(id, req.user.uid, author, title, category, comuna, content, isPinned, now, now);
+
+      const created = db.prepare('SELECT * FROM forum_topics WHERE id = ?').get(id);
+      writeSecurityLogEntry(
+        req.user.uid,
+        req.user.email,
+        'Contenido Directo Admin',
+        'success',
+        `Tema de foro "${title}" publicado directo${isPinned ? ' y fijado' : ''}.`
+      );
+      res.status(201).json({ ok: true, topic: mapTopicRow(created) });
+      return;
+    }
+
+    if (contentType === 'relato') {
+      const title = clampString(body.title, 150);
+      const content = clampString(body.content, 8000);
+      const comuna = clampString(body.comuna || 'Castro', 80);
+      const author = clampString(body.author || req.user.displayName || 'Editorial RelaxChiloé', 80);
+      const excerpt = clampString(body.excerpt || content.slice(0, 170), 220);
+      const tags = Array.isArray(body.tags)
+        ? body.tags.map((t) => clampString(t, 40)).filter(Boolean).slice(0, 6)
+        : ['Chiloé', comuna];
+
+      if (title.length < 4 || content.length < 20) {
+        res.status(400).json({ error: 'Ingresa un título (mín. 4) y relato (mín. 20 caracteres).' });
+        return;
+      }
+
+      const id = generateSafeId('story');
+      db.prepare(
+        `INSERT INTO stories (
+          id, authorId, author, title, comuna, date, readsCount, likesCount,
+          excerpt, content, tagsJson, status, createdAt, updatedAt
+        ) VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, 'published', ?, ?)`
+      ).run(id, req.user.uid, author, title, comuna, dateLabel, excerpt, content, JSON.stringify(tags), now, now);
+
+      const created = db.prepare('SELECT * FROM stories WHERE id = ?').get(id);
+      writeSecurityLogEntry(
+        req.user.uid,
+        req.user.email,
+        'Contenido Directo Admin',
+        'success',
+        `Relato "${title}" publicado directo en portada de Relatos.`
+      );
+      res.status(201).json({ ok: true, relato: mapStoryRow(created) });
+      return;
+    }
+
+    res.status(400).json({ error: 'Tipo de contenido directo inválido.' });
+  });
+
+  app.delete('/api/admin/direct-stories/:id', requireAdmin, (req, res) => {
+    const id = sanitizeId(req.params.id);
+    const existing = db.prepare('SELECT label FROM admin_stories WHERE id = ?').get(id);
+    if (!existing) {
+      res.status(404).json({ error: 'Story no encontrada.' });
+      return;
+    }
+    db.prepare('DELETE FROM admin_stories WHERE id = ?').run(id);
+    writeSecurityLogEntry(
+      req.user.uid,
+      req.user.email,
+      'Contenido Directo Admin',
+      'warning',
+      `Story 9:16 "${existing.label}" eliminada.`
     );
     res.json({ ok: true });
   });

@@ -34,6 +34,7 @@ interface AuthContextValue {
     displayName?: string
   ) => Promise<{ ok: boolean; message?: string }>;
   refreshAuthUser: () => Promise<void>;
+  refreshAdminBootstrapStatus: () => Promise<boolean>;
   signOutUser: () => Promise<void>;
   toggleFavorite: (listingId: string) => Promise<boolean>;
 }
@@ -174,10 +175,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const refreshAdminBootstrapStatus = async (): Promise<boolean> => {
+    try {
+      const status = await apiGetAdminBootstrapStatus();
+      setNeedsAdminBootstrap(status.needsBootstrap);
+      return status.needsBootstrap;
+    } catch {
+      return needsAdminBootstrap;
+    }
+  };
+
   const signOutUser = async () => {
     setAuthToken(null);
     setUser(null);
     setAuthError(null);
+    void refreshAdminBootstrapStatus();
   };
 
   const toggleFavorite = async (listingId: string): Promise<boolean> => {
@@ -217,6 +229,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         registerWithEmail,
         bootstrapAdminAccount,
         refreshAuthUser,
+        refreshAdminBootstrapStatus,
         signOutUser,
         toggleFavorite,
       }}

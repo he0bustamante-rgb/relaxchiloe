@@ -12,8 +12,8 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { Listing } from '../types';
-import { SiteMediaMap } from '../services/api';
+import { AdminDirectStory, Listing } from '../types';
+import { SiteMediaMap, subscribeDirectStories } from '../services/api';
 import {
   EXACT_RELAX_SECTIONS,
   MOTEL_SUITE_IMAGE,
@@ -61,9 +61,40 @@ export const StoriesStrip: React.FC<StoriesStripProps> = ({
   const [isMuted, setIsMuted] = useState(true);
   const [progress, setProgress] = useState(0);
   const [failedVideos, setFailedVideos] = useState<Record<string, boolean>>({});
+  const [directStories, setDirectStories] = useState<AdminDirectStory[]>([]);
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
+  useEffect(() => {
+    const unsub = subscribeDirectStories(setDirectStories);
+    return () => unsub();
+  }, []);
+
   const stories: StoryItem[] = useMemo(() => {
+    const mappedDirectStories: StoryItem[] = directStories.map((ds) => {
+      const linkedListing = ds.listingId
+        ? listings.find((l) => l.id === ds.listingId)
+        : undefined;
+      return {
+        id: ds.id,
+        label: ds.label,
+        sublabel: linkedListing
+          ? `${linkedListing.age} años · ${linkedListing.comuna.replace(/\s*\(.*?\)\s*/g, '').trim()}`
+          : 'Destacado Chiloé',
+        headline: ds.label,
+        description: ds.caption,
+        imageUrl:
+          ds.imageUrl ||
+          linkedListing?.thumbPhotos?.[0] ||
+          linkedListing?.photos[0] ||
+          STORY_CHILOE_VIP_IMAGE,
+        videoUrl: ds.videoUrl,
+        isVerified: linkedListing ? linkedListing.isVerified : true,
+        hasVideo: Boolean(ds.videoUrl),
+        kind: linkedListing ? 'listing' : 'editorial_vip',
+        listing: linkedListing,
+      };
+    });
+
     if (listings.length === 0) {
       const foundersVid = siteMedia.story_founders?.videoUrl;
       const chiloeVid = siteMedia.story_chiloe_vip?.videoUrl;
@@ -72,7 +103,7 @@ export const StoriesStrip: React.FC<StoriesStripProps> = ({
       const masajesVid = siteMedia.story_masajes?.videoUrl || siteMedia.slide_3_masajes?.videoUrl;
       const promoVid = siteMedia.story_video?.videoUrl || siteMedia.slide_4_video?.videoUrl;
 
-      return [
+      const editorialBase: StoryItem[] = [
         {
           id: 'editorial-fundadoras',
           label: 'Fundadoras',
@@ -151,6 +182,7 @@ export const StoriesStrip: React.FC<StoriesStripProps> = ({
           kind: 'editorial_publish',
         },
       ];
+      return [...mappedDirectStories, ...editorialBase];
     }
 
     // Prioritize profiles with video, then VIP/Elite, then Available Today (1 unique story per profile)
@@ -188,6 +220,7 @@ export const StoriesStrip: React.FC<StoriesStripProps> = ({
     const motelsVid = siteMedia.story_motels?.videoUrl || siteMedia.slide_2_motels?.videoUrl;
 
     return [
+      ...mappedDirectStories,
       ...profileStories,
       {
         id: 'editorial-moteles',
@@ -202,7 +235,7 @@ export const StoriesStrip: React.FC<StoriesStripProps> = ({
         kind: 'editorial_motels',
       },
     ];
-  }, [listings, siteMedia]);
+  }, [listings, siteMedia, directStories]);
 
   const activeStory = activeIndex !== null ? stories[activeIndex] : null;
   const activeHasPlayableVideo = Boolean(

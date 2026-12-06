@@ -1,4 +1,5 @@
 import {
+  AdminDirectStory,
   AdminRecord,
   AdReport,
   CategoryType,
@@ -195,7 +196,7 @@ export async function apiUpdateFavorites(favorites: string[]): Promise<{ favorit
 
 export async function uploadPublicFile(
   blob: Blob,
-  options: { scope: 'listing' | 'motel'; targetId: string; kind?: string }
+  options: { scope: 'listing' | 'motel' | 'site_media'; targetId: string; kind?: string }
 ): Promise<string> {
   const formData = new FormData();
   const ext = blob.type === 'image/png' ? 'png' : blob.type === 'image/jpeg' ? 'jpg' : 'webp';
@@ -213,11 +214,12 @@ export async function uploadPublicFile(
 
 export async function uploadPublicVideoFile(
   file: File,
-  options: { targetId: string }
+  options: { targetId: string; scope?: 'listing' | 'site_media' }
 ): Promise<{ url: string; storagePath: string }> {
   const formData = new FormData();
   formData.append('file', file, file.name || 'clip.mp4');
   formData.append('targetId', sanitizeId(options.targetId));
+  if (options.scope) formData.append('scope', options.scope);
 
   const res = await apiRequest<{ url: string; storagePath: string }>('/api/uploads/video', {
     method: 'POST',
@@ -240,18 +242,47 @@ export type SiteMediaSlotKey =
 
 export interface SiteMediaSlotEntry {
   videoUrl: string;
+  imageUrl?: string;
+  title?: string;
+  subtitle?: string;
+  linkUrl?: string;
   updatedAt: number;
 }
 
 export type SiteMediaMap = Partial<Record<SiteMediaSlotKey, SiteMediaSlotEntry>>;
 
+export async function getSiteMediaBundle(): Promise<{
+  slots: SiteMediaMap;
+  directStories: AdminDirectStory[];
+}> {
+  const res = await apiRequest<{ slots: SiteMediaMap; directStories?: AdminDirectStory[] }>(
+    '/api/site-media'
+  );
+  return {
+    slots: res.slots || {},
+    directStories: res.directStories || [],
+  };
+}
+
 export async function getSiteMedia(): Promise<SiteMediaMap> {
-  const res = await apiRequest<{ slots: SiteMediaMap }>('/api/site-media');
-  return res.slots || {};
+  const bundle = await getSiteMediaBundle();
+  return bundle.slots;
 }
 
 export function subscribeSiteMedia(onData: (slots: SiteMediaMap) => void): () => void {
   return createLiveSubscription('siteMedia', getSiteMedia, onData, 30000);
+}
+
+export function subscribeDirectStories(onData: (stories: AdminDirectStory[]) => void): () => void {
+  return createLiveSubscription(
+    'siteMedia',
+    async () => {
+      const bundle = await getSiteMediaBundle();
+      return bundle.directStories;
+    },
+    onData,
+    25000
+  );
 }
 
 export async function uploadAdminSiteMediaVideo(
@@ -992,4 +1023,167 @@ export async function likeStoryInFirestore(storyId: string): Promise<void> {
   } catch {
     // Silent fallback for non-persisted sample stories
   }
+}
+
+// ============================================================================
+// ADMIN DIRECT PUBLISH MODULE API (ADMIN RBAC ONLY)
+// ============================================================================
+
+export interface AdminUserSummary {
+  uid: string;
+  email: string;
+  displayName: string;
+  role: string;
+  isOwner: boolean;
+  createdAt: number;
+}
+
+export interface AdminDirectProfilePayload {
+  listingId?: string;
+  accountMode: 'create' | 'existing' | 'admin';
+  account?: {
+    email: string;
+    password: string;
+    displayName: string;
+  };
+  ownerUid?: string;
+  name: string;
+  age: number;
+  category: CategoryType;
+  providerType: 'independiente' | 'agencia';
+  nationality: string;
+  region: string;
+  comuna: string;
+  title: string;
+  description: string;
+  photos: string[];
+  thumbPhotos?: string[];
+  videoUrl?: string | null;
+  videoStoragePath?: string | null;
+  phone: string;
+  whatsapp: string;
+  schedule: string;
+  hourlyRateCLP: number;
+  halfHourRateCLP?: number | null;
+  includesPlace: boolean;
+  doesHomeDelivery: boolean;
+  services: string[];
+  tags: string[];
+  isVerified: boolean;
+  isVIP: boolean;
+  isTop: boolean;
+  isElite: boolean;
+  availableToday: boolean;
+  durationDays: number;
+}
+
+export interface CreatedAccountCredentials {
+  uid: string;
+  email: string;
+  password: string;
+  displayName: string;
+}
+
+export async function adminFetchUsers(): Promise<AdminUserSummary[]> {
+  const res = await apiRequest<{ users: AdminUserSummary[] }>('/api/admin/users');
+  return res.users || [];
+}
+
+export async function adminDirectCreateProfile(
+  payload: AdminDirectProfilePayload
+): Promise<{
+  id: string;
+  listing: Listing;
+  createdCredentials: CreatedAccountCredentials | null;
+}> {
+  const res = await apiRequest<{
+    id: string;
+    listing: Listing;
+    createdCredentials: CreatedAccountCredentials | null;
+  }>('/api/admin/direct-profile', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  notifyChannels('listings', 'myListings', 'adminListings', 'adminLogs');
+  return res;
+}
+
+export async function adminDirectEditProfile(
+  listingId: string,
+  patch: Partial<AdminDirectProfilePayload> & {
+    status?: Listing['status'];
+    extendDays?: number;
+    bumpNow?: boolean;
+  }
+): Promise<{ ok: boolean; listing: Listing }> {
+  const res = await apiRequest<{ ok: boolean; listing: Listing }>(
+    `/api/admin/direct-profile/${sanitizeId(listingId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }
+  );
+  notifyChannels('listings', 'myListings', 'adminListings', 'adminLogs');
+  return res;
+}
+
+export async function adminDirectPublishContent(
+  payload:
+    | {
+        contentType: 'story_916';
+        label: string;
+        caption: string;
+        listingId?: string;
+        imageUrl?: string;
+        videoUrl?: string;
+        linkUrl?: string;
+      }
+    | {
+        contentType: 'banner_slide';
+        slotKey: 'slide_1_vip' | 'slide_2_motels' | 'slide_3_masajes' | 'slide_4_video';
+        imageUrl?: string;
+        videoUrl?: string;
+        title?: string;
+        subtitle?: string;
+        linkUrl?: string;
+      }
+    | {
+        contentType: 'forum_topic';
+        title: string;
+        category: ForumTopic['category'];
+        comuna: string;
+        content: string;
+        isPinned?: boolean;
+        author?: string;
+      }
+    | {
+        contentType: 'relato';
+        title: string;
+        comuna: string;
+        content: string;
+        excerpt?: string;
+        tags?: string[];
+        author?: string;
+      }
+): Promise<{ ok: boolean }> {
+  const res = await apiRequest<{ ok: boolean }>('/api/admin/direct-content', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  notifyChannels(
+    'siteMedia',
+    'forumTopics',
+    'adminForumTopics',
+    'stories',
+    'adminStories',
+    'adminLogs'
+  );
+  return res;
+}
+
+export async function adminDeleteDirectStory(storyId: string): Promise<void> {
+  await apiRequest(`/api/admin/direct-stories/${sanitizeId(storyId)}`, {
+    method: 'DELETE',
+  });
+  notifyChannels('siteMedia', 'adminLogs');
 }

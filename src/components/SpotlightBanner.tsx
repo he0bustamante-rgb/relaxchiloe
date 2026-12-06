@@ -47,6 +47,7 @@ interface SpotlightSlide {
   kind: 'listing' | 'founders' | 'motels' | 'category' | 'video_filter';
   categoryId?: CategoryType;
   listing?: Listing;
+  linkUrl?: string;
 }
 
 const SLIDE_INTERVAL_MS = 4200;
@@ -182,7 +183,27 @@ export const SpotlightBanner: React.FC<SpotlightBannerProps> = ({
           kind: 'founders',
         };
 
-    return [slide1, slide2, slide3, slide4];
+    const applySlideOverride = (
+      base: SpotlightSlide,
+      slot?: { imageUrl?: string; videoUrl?: string; title?: string; subtitle?: string; linkUrl?: string }
+    ): SpotlightSlide => {
+      if (!slot) return base;
+      return {
+        ...base,
+        imageUrl: slot.imageUrl || base.imageUrl,
+        videoUrl: slot.videoUrl || base.videoUrl,
+        title: slot.title || base.title,
+        subtitle: slot.subtitle || base.subtitle,
+        linkUrl: slot.linkUrl || base.linkUrl,
+      };
+    };
+
+    return [
+      applySlideOverride(slide1, siteMedia.slide_1_vip),
+      applySlideOverride(slide2, siteMedia.slide_2_motels),
+      applySlideOverride(slide3, siteMedia.slide_3_masajes),
+      applySlideOverride(slide4, siteMedia.slide_4_video),
+    ];
   }, [listings, siteMedia]);
 
   // Module B: Continuous Horizontal Gliding Showcase ("Vitrina Viva")
@@ -250,6 +271,18 @@ export const SpotlightBanner: React.FC<SpotlightBannerProps> = ({
   const goNext = () => setCurrentIdx((prev) => (prev + 1) % slides.length);
 
   const handleSlideAction = (slide: SpotlightSlide) => {
+    if (slide.linkUrl) {
+      if (slide.linkUrl.startsWith('/') && !slide.linkUrl.startsWith('//')) {
+        try {
+          window.history.pushState({}, '', slide.linkUrl);
+          window.dispatchEvent(new PopStateEvent('popstate'));
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return;
+        } catch {
+          // Fall through to default action
+        }
+      }
+    }
     if (slide.kind === 'listing' && slide.listing) {
       onSelectListing(slide.listing);
     } else if (slide.kind === 'motels') {

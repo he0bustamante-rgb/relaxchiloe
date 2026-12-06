@@ -35,6 +35,7 @@ import {
   UserPlus,
   Mail,
   Film,
+  Zap,
 } from 'lucide-react';
 import {
   AdminRecord,
@@ -49,6 +50,7 @@ import {
 import { ArchitectureView } from './ArchitectureView';
 import { BusinessCalculatorView } from './BusinessCalculatorView';
 import { AdminSiteMediaManager } from './AdminSiteMediaManager';
+import { AdminDirectPublishModule } from './AdminDirectPublishModule';
 import { useAuth } from '../contexts/AuthContext';
 import { validateChileanRut } from '../utils/chileValidation';
 import { processImageForUpload, uploadBlobWithFallback } from '../utils/imageCompression';
@@ -112,6 +114,7 @@ const PLAN_LABELS: Record<string, string> = {
 };
 
 type AdminTab =
+  | 'direct_publish'
   | 'moderation'
   | 'media'
   | 'reports'
@@ -131,6 +134,7 @@ export const ExternalAdminPortal: React.FC<ExternalAdminPortalProps> = ({ onExit
     authError,
     signInWithEmail,
     bootstrapAdminAccount,
+    refreshAdminBootstrapStatus,
     signOutUser,
   } = useAuth();
 
@@ -206,6 +210,12 @@ export const ExternalAdminPortal: React.FC<ExternalAdminPortalProps> = ({ onExit
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 4000);
   };
+
+  // Always sync live bootstrap status when opening /admin-portal unauthenticated
+  useEffect(() => {
+    if (!authReady || user) return;
+    void refreshAdminBootstrapStatus();
+  }, [authReady, user]);
 
   // Subscribe to live admin Firestore data when authenticated as verified Admin
   useEffect(() => {
@@ -649,7 +659,14 @@ export const ExternalAdminPortal: React.FC<ExternalAdminPortalProps> = ({ onExit
         ? await bootstrapAdminAccount(adminEmail, adminPassword)
         : await signInWithEmail(adminEmail, adminPassword);
       if (!res.ok) {
-        setAdminLoginError(res.message || 'Credenciales administrativas inválidas.');
+        const nowNeedsBootstrap = await refreshAdminBootstrapStatus();
+        if (!needsAdminBootstrap && nowNeedsBootstrap) {
+          setAdminLoginError(
+            'La base de datos de vista previa se reinició y aún no tiene un administrador creado. Confirma tu contraseña abajo para crearlo nuevamente.'
+          );
+        } else {
+          setAdminLoginError(res.message || 'Credenciales administrativas inválidas.');
+        }
       } else {
         setAdminPassword('');
         setAdminConfirmPassword('');
@@ -943,52 +960,67 @@ export const ExternalAdminPortal: React.FC<ExternalAdminPortalProps> = ({ onExit
         <div className="max-w-7xl mx-auto flex items-center gap-1.5 overflow-x-auto py-2.5 scrollbar-none">
           {[
             {
+              id: 'direct_publish' as AdminTab,
+              label: 'Publicación Directa',
+              badge: 0,
+              icon: Zap,
+              highlight: true,
+            },
+            {
               id: 'moderation' as AdminTab,
               label: `E-KYC & Anuncios (${adminListings.length})`,
               badge: pendingListings.length + pendingEditListings.length + pendingRenewalListings.length,
               icon: Shield,
+              highlight: false,
             },
             {
               id: 'media' as AdminTab,
               label: 'Video Hero & Banners',
               badge: 0,
               icon: Film,
+              highlight: false,
             },
             {
               id: 'reports' as AdminTab,
               label: 'Denuncias & Bajas',
               badge: openReportsCount,
               icon: Flag,
+              highlight: false,
             },
             {
               id: 'motels' as AdminTab,
               label: `Moteles (${adminMotels.length})`,
               badge: 0,
               icon: Bed,
+              highlight: false,
             },
             {
               id: 'community' as AdminTab,
               label: `Comunidad (${adminTopics.length + adminStories.length})`,
               badge: 0,
               icon: MessageSquare,
+              highlight: false,
             },
             {
               id: 'finances' as AdminTab,
               label: 'Finanzas & Arq.',
               badge: 0,
               icon: DollarSign,
+              highlight: false,
             },
             {
               id: 'security' as AdminTab,
               label: 'Auditoría PII',
               badge: 0,
               icon: ShieldCheck,
+              highlight: false,
             },
             {
               id: 'legal' as AdminTab,
               label: 'Legal Chile',
               badge: 0,
               icon: Scale,
+              highlight: false,
             },
           ].map((tab) => {
             const Icon = tab.icon;
@@ -999,7 +1031,9 @@ export const ExternalAdminPortal: React.FC<ExternalAdminPortalProps> = ({ onExit
                 onClick={() => setActiveTab(tab.id)}
                 className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                   active
-                    ? 'bg-[#D4AF37] text-[#09080A]'
+                    ? 'bg-[#D4AF37] text-[#09080A] shadow-[0_0_16px_rgba(212,175,55,0.28)]'
+                    : tab.highlight
+                    ? 'border border-[#D4AF37]/45 bg-[#D4AF37]/10 text-[#E5C668] hover:bg-[#D4AF37]/20'
                     : 'text-[#A69F96] hover:text-white hover:bg-white/[0.06]'
                 }`}
               >
@@ -1018,6 +1052,13 @@ export const ExternalAdminPortal: React.FC<ExternalAdminPortalProps> = ({ onExit
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8">
+        {/* =============================================================== */}
+        {/* MODULE 0: PUBLICACIÓN DIRECTA ADMIN (SIN APROBACIÓN / E-KYC)    */}
+        {/* =============================================================== */}
+        {activeTab === 'direct_publish' && (
+          <AdminDirectPublishModule listings={adminListings} onNotify={showToast} />
+        )}
+
         {/* =============================================================== */}
         {/* MODULE 1: MODERATION, E-KYC & PENDING EDITS                     */}
         {/* =============================================================== */}

@@ -240,9 +240,21 @@ db.exec(`
     timestamp TEXT NOT NULL,
     createdAt INTEGER NOT NULL
   );
+
+  CREATE TABLE IF NOT EXISTS admin_stories (
+    id TEXT PRIMARY KEY,
+    listingId TEXT,
+    label TEXT NOT NULL,
+    caption TEXT NOT NULL,
+    imageUrl TEXT,
+    videoUrl TEXT,
+    linkUrl TEXT,
+    createdBy TEXT NOT NULL,
+    createdAt INTEGER NOT NULL
+  );
 `);
 
-// Idempotent column migration for existing SQLite databases
+// Idempotent column migrations for existing SQLite databases
 const listingColumns = new Set(
   db
     .prepare('PRAGMA table_info(listings)')
@@ -254,6 +266,41 @@ if (!listingColumns.has('videoUrl')) {
 }
 if (!listingColumns.has('videoStoragePath')) {
   db.exec('ALTER TABLE listings ADD COLUMN videoStoragePath TEXT');
+}
+if (!listingColumns.has('created_by_admin')) {
+  db.exec('ALTER TABLE listings ADD COLUMN created_by_admin INTEGER NOT NULL DEFAULT 0');
+}
+if (!listingColumns.has('kyc_bypass_admin')) {
+  db.exec('ALTER TABLE listings ADD COLUMN kyc_bypass_admin INTEGER NOT NULL DEFAULT 0');
+}
+
+const userColumns = new Set(
+  db
+    .prepare('PRAGMA table_info(users)')
+    .all()
+    .map((c) => c.name)
+);
+if (!userColumns.has('email_verified')) {
+  db.exec('ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 1');
+}
+
+const siteMediaColumns = new Set(
+  db
+    .prepare('PRAGMA table_info(site_media_slots)')
+    .all()
+    .map((c) => c.name)
+);
+if (!siteMediaColumns.has('imageUrl')) {
+  db.exec('ALTER TABLE site_media_slots ADD COLUMN imageUrl TEXT');
+}
+if (!siteMediaColumns.has('title')) {
+  db.exec('ALTER TABLE site_media_slots ADD COLUMN title TEXT');
+}
+if (!siteMediaColumns.has('subtitle')) {
+  db.exec('ALTER TABLE site_media_slots ADD COLUMN subtitle TEXT');
+}
+if (!siteMediaColumns.has('linkUrl')) {
+  db.exec('ALTER TABLE site_media_slots ADD COLUMN linkUrl TEXT');
 }
 
 export function parseJsonSafe(str, fallback) {
@@ -399,8 +446,24 @@ export function mapListingRow(row) {
     renewalRequest: row.renewalRequestJson ? parseJsonSafe(row.renewalRequestJson, undefined) : undefined,
     status: row.status,
     rejectionReason: row.rejectionReason || undefined,
+    createdByAdmin: Boolean(row.created_by_admin),
+    kycBypassAdmin: Boolean(row.kyc_bypass_admin),
   };
   return listing;
+}
+
+export function mapAdminStoryRow(row) {
+  return {
+    id: row.id,
+    listingId: row.listingId || undefined,
+    label: row.label,
+    caption: row.caption,
+    imageUrl: row.imageUrl || undefined,
+    videoUrl: row.videoUrl || undefined,
+    linkUrl: row.linkUrl || undefined,
+    createdBy: row.createdBy,
+    createdAt: Number(row.createdAt) || Date.now(),
+  };
 }
 
 export function mapKycRow(row) {

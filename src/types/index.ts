@@ -121,6 +121,20 @@ export interface Listing {
   renewalRequest?: PlanRenewalRequest;
   status: 'active' | 'pending' | 'rejected' | 'paused' | 'expired';
   rejectionReason?: string;
+  createdByAdmin?: boolean;
+  kycBypassAdmin?: boolean;
+}
+
+export interface AdminDirectStory {
+  id: string;
+  listingId?: string;
+  label: string;
+  caption: string;
+  imageUrl?: string;
+  videoUrl?: string;
+  linkUrl?: string;
+  createdBy: string;
+  createdAt: number;
 }
 
 export interface KycVerification {
