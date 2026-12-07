@@ -1,4 +1,11 @@
 import { db, mapListingRow, mapMotelRow } from './db.js';
+import {
+  CITIES_SEO_CONFIG,
+  findCityByRegionOrComuna,
+  findCityBySlug,
+  matchesCityListing,
+  matchesCityMotel,
+} from '../shared/citiesSeoConfig.js';
 
 export const CANONICAL_ORIGIN = (
   process.env.SITE_URL || 'https://www.relaxxchiloe.cl'
@@ -288,9 +295,18 @@ function buildCommunesNavHtml() {
   return `<nav aria-label="Comunas de Chiloé">${links} · <a href="/moteles">Guía de Moteles y Cabañas de Chiloé</a></nav>`;
 }
 
-function buildListingsLinksHtml(entries, limit = 16) {
+function buildCitiesNavHtml(excludeSlug = null) {
+  const links = CITIES_SEO_CONFIG.filter((c) => c.slug !== excludeSlug)
+    .map((c) => `<a href="/${escapeHtml(c.slug)}">Avisos en ${escapeHtml(c.name)}</a>`)
+    .join(' · ');
+  return `<nav aria-label="Cobertura en Chile">${links}</nav>`;
+}
+
+function buildListingsLinksHtml(entries, limit = 16, locationLabel = 'Chiloé') {
   if (!entries.length) {
-    return `<p>Convocatoria abierta para anunciantes verificadas con E-KYC en Chiloé. Sin perfiles ficticios.</p>`;
+    return `<p>Convocatoria abierta para anunciantes verificadas con E-KYC en ${escapeHtml(
+      locationLabel
+    )}. Sin perfiles ficticios.</p>`;
   }
   const items = entries
     .slice(0, limit)
@@ -417,6 +433,27 @@ export function handleSitemapXml(_req, res) {
     });
   }
 
+  // All 8 strategic Chilean city landing pages + their dedicated /moteles/:citySlug guides
+  for (const city of CITIES_SEO_CONFIG) {
+    const matchingCityListings = activeListings.filter(({ listing }) =>
+      matchesCityListing(listing, city)
+    );
+    urls.push({
+      loc: `${CANONICAL_ORIGIN}/${city.slug}`,
+      lastmod: toIsoDate(matchingCityListings[0]?.updatedAt || latestListingMs),
+      changefreq: 'daily',
+      priority: '0.9',
+    });
+
+    const matchingCityMotels = activeMotels.filter(({ motel }) => matchesCityMotel(motel, city));
+    urls.push({
+      loc: `${CANONICAL_ORIGIN}/moteles/${city.slug}`,
+      lastmod: toIsoDate(matchingCityMotels[0]?.updatedAt || latestMotelMs),
+      changefreq: 'weekly',
+      priority: '0.8',
+    });
+  }
+
   // All 14 public category pages
   for (const cat of CATEGORIES_SEO) {
     const matching = activeListings.filter(({ listing }) => matchesCategory(listing, cat.categoryId));
@@ -509,10 +546,16 @@ export function resolveSeoRoute(rawPath) {
       name: 'RelaxChiloé',
       url: `${CANONICAL_ORIGIN}/`,
       logo: `${CANONICAL_ORIGIN}/icon.svg`,
-      areaServed: {
-        '@type': 'AdministrativeArea',
-        name: 'Provincia de Chiloé, Región de Los Lagos, Chile',
-      },
+      areaServed: [
+        {
+          '@type': 'AdministrativeArea',
+          name: 'Provincia de Chiloé, Región de Los Lagos, Chile',
+        },
+        ...CITIES_SEO_CONFIG.map((city) => ({
+          '@type': 'City',
+          name: `${city.name}, ${city.region}, Chile`,
+        })),
+      ],
     };
 
     const categoriesLinks = CATEGORIES_SEO.map(
@@ -524,9 +567,10 @@ export function resolveSeoRoute(rawPath) {
         <h1>RelaxChiloé — Avisos Verificados y Acompañantes en Chiloé, Castro, Ancud y Quellón</h1>
         <p>${escapeHtml(description)}</p>
         ${buildCommunesNavHtml()}
+        ${buildCitiesNavHtml()}
         <section>
-          <h2>Perfiles Verificados en Chiloé</h2>
-          ${buildListingsLinksHtml(activeListings, 20)}
+          <h2>Perfiles Verificados en Chiloé y Chile</h2>
+          ${buildListingsLinksHtml(activeListings, 20, 'Chiloé')}
         </section>
         <section>
           <h2>Colecciones Oficiales</h2>
@@ -741,11 +785,16 @@ export function resolveSeoRoute(rawPath) {
           .join('')}</ul>`
       : '<p>Guía oficial de moteles y cabañas autorizadas en Chiloé.</p>';
 
+    const cityMotelsNav = CITIES_SEO_CONFIG.map(
+      (c) => `<a href="/moteles/${escapeHtml(c.slug)}">Moteles en ${escapeHtml(c.name)}</a>`
+    ).join(' · ');
+
     const semanticHtml = `
       <main>
         <h1>Guía de Moteles y Cabañas Discretas en Chiloé, Castro y Ancud</h1>
         <p>${escapeHtml(description)}</p>
         ${motelsListHtml}
+        <nav aria-label="Guías de moteles en Chile">${cityMotelsNav}</nav>
         ${buildCommunesNavHtml()}
       </main>
     `.trim();
@@ -756,6 +805,109 @@ export function resolveSeoRoute(rawPath) {
       robots: 'index, follow',
       title,
       description,
+      ogType: 'website',
+      ogImage: activeMotels[0]?.motel?.photo
+        ? toAbsoluteUrl(activeMotels[0].motel.photo)
+        : DEFAULT_OG_IMAGE,
+      jsonLdList: [breadcrumbSchema, itemListSchema],
+      semanticHtml,
+    };
+  }
+
+  // 4B. City-Specific Motels Guide (/moteles/:citySlug — SafeSearch-friendly local lodging hub)
+  const motelCityMatch = lowerPath.match(/^\/moteles\/([a-z0-9-]+)$/);
+  if (motelCityMatch) {
+    const city = findCityBySlug(motelCityMatch[1]);
+    if (!city) {
+      return buildNotFoundSeo(cleanPath, 'Guía de moteles no encontrada en RelaxChiloé.');
+    }
+
+    const activeMotels = getActiveMotelsFromDb().filter(({ motel }) => matchesCityMotel(motel, city));
+    const canonicalPath = `/moteles/${city.slug}`;
+    const h1Text = city.motelTitle.split(' | ')[0];
+
+    const breadcrumbSchema = {
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Inicio', item: `${CANONICAL_ORIGIN}/` },
+        { '@type': 'ListItem', position: 2, name: 'Guía de Moteles', item: `${CANONICAL_ORIGIN}/moteles` },
+        {
+          '@type': 'ListItem',
+          position: 3,
+          name: `Moteles en ${city.name}`,
+          item: `${CANONICAL_ORIGIN}${canonicalPath}`,
+        },
+      ],
+    };
+
+    const itemListSchema = {
+      '@context': 'https://schema.org',
+      '@type': 'ItemList',
+      name: h1Text,
+      numberOfItems: activeMotels.length,
+      itemListElement: activeMotels.map(({ motel }, idx) => ({
+        '@type': 'ListItem',
+        position: idx + 1,
+        item: {
+          '@type': 'LodgingBusiness',
+          name: motel.name,
+          telephone: motel.phone,
+          image: toAbsoluteUrl(motel.photo),
+          address: {
+            '@type': 'PostalAddress',
+            streetAddress: motel.address,
+            addressLocality: motel.comuna || city.name,
+            addressRegion: city.region,
+            addressCountry: 'CL',
+          },
+          priceRange:
+            motel.price3HoursCLP > 0
+              ? `$${motel.price3HoursCLP.toLocaleString('es-CL')} CLP`
+              : 'CLP',
+        },
+      })),
+    };
+
+    const motelsListHtml = activeMotels.length
+      ? `<ul>${activeMotels
+          .map(
+            ({ motel }) =>
+              `<li><strong>${escapeHtml(motel.name)}</strong> (${escapeHtml(
+                motel.comuna
+              )}) — ${escapeHtml(motel.address)} · Tel: ${escapeHtml(motel.phone)}</li>`
+          )
+          .join('')}</ul>`
+      : `<p>Guía oficial de alojamientos discretos en ${escapeHtml(
+          city.name
+        )} (${escapeHtml(
+          city.region
+        )}). Integramos exclusivamente establecimientos reales con dirección verificada y fotografía oficial autorizada.</p>`;
+
+    const neighborMotelLinks = city.neighborSlugs
+      .map((s) => findCityBySlug(s))
+      .filter(Boolean)
+      .map((n) => `<a href="/moteles/${escapeHtml(n.slug)}">Moteles en ${escapeHtml(n.name)}</a>`)
+      .join(' · ');
+
+    const semanticHtml = `
+      <main>
+        <h1>${escapeHtml(h1Text)}</h1>
+        <p>${escapeHtml(city.motelIntro)}</p>
+        ${motelsListHtml}
+        <p><a href="/${escapeHtml(city.slug)}">Ver avisos verificados en ${escapeHtml(
+          city.name
+        )}</a> · <a href="/moteles">Guía de Moteles de Chiloé y Chile</a></p>
+        ${neighborMotelLinks ? `<nav aria-label="Moteles en ciudades cercanas">${neighborMotelLinks}</nav>` : ''}
+      </main>
+    `.trim();
+
+    return {
+      status: 200,
+      canonicalPath,
+      robots: 'index, follow',
+      title: city.motelTitle,
+      description: city.motelDescription,
       ogType: 'website',
       ogImage: activeMotels[0]?.motel?.photo
         ? toAbsoluteUrl(activeMotels[0].motel.photo)
@@ -849,12 +1001,19 @@ export function resolveSeoRoute(rawPath) {
     const canonicalPath = `/perfil/${listing.id}`;
     const title = `${listing.name} (${listing.age} años) en ${shortComuna} — ${catTitle} | RelaxChiloé`;
     const snippet = listing.title || listing.description.slice(0, 110);
-    const description = `${snippet}. Perfil verificado E-KYC en ${shortComuna}, Chiloé. Contacto directo por WhatsApp en RelaxChiloé.`;
+    const matchedCommune = CHILOE_COMMUNES_SEO.find((c) => matchesCommune(listing, c));
+    const matchedCity = matchedCommune
+      ? null
+      : findCityByRegionOrComuna(listing.region, listing.comuna);
+    const locationSuffix = matchedCommune
+      ? `${shortComuna}, Chiloé`
+      : matchedCity
+      ? `${shortComuna}, ${matchedCity.region}`
+      : `${shortComuna}, Chile`;
+    const description = `${snippet}. Perfil verificado E-KYC en ${locationSuffix}. Contacto directo por WhatsApp en RelaxChiloé.`;
     const ogImage = listing.photos?.[0]
       ? toAbsoluteUrl(listing.photos[0])
       : DEFAULT_OG_IMAGE;
-
-    const matchedCommune = CHILOE_COMMUNES_SEO.find((c) => matchesCommune(listing, c));
     const breadcrumbElements = [
       { '@type': 'ListItem', position: 1, name: 'Inicio', item: `${CANONICAL_ORIGIN}/` },
     ];
@@ -864,6 +1023,13 @@ export function resolveSeoRoute(rawPath) {
         position: 2,
         name: matchedCommune.name,
         item: `${CANONICAL_ORIGIN}/chiloe/${matchedCommune.slug}`,
+      });
+    } else if (matchedCity) {
+      breadcrumbElements.push({
+        '@type': 'ListItem',
+        position: 2,
+        name: matchedCity.name,
+        item: `${CANONICAL_ORIGIN}/${matchedCity.slug}`,
       });
     }
     breadcrumbElements.push({
@@ -891,7 +1057,7 @@ export function resolveSeoRoute(rawPath) {
         image: ogImage,
         homeLocation: {
           '@type': 'Place',
-          name: `${shortComuna}, Chiloé, Chile`,
+          name: `${locationSuffix}, Chile`,
         },
       },
     };
@@ -899,11 +1065,12 @@ export function resolveSeoRoute(rawPath) {
     const semanticHtml = `
       <main>
         <h1>${escapeHtml(listing.name)} (${escapeHtml(listing.age)} años) en ${escapeHtml(
-          shortComuna
-        )}, Chiloé</h1>
+          locationSuffix
+        )}</h1>
         <p>${escapeHtml(listing.title)}</p>
         <p>${escapeHtml(listing.description.slice(0, 400))}</p>
         ${buildCommunesNavHtml()}
+        ${buildCitiesNavHtml()}
       </main>
     `.trim();
 
@@ -918,6 +1085,108 @@ export function resolveSeoRoute(rawPath) {
       jsonLdList: [breadcrumbSchema, profileSchema],
       semanticHtml,
     };
+  }
+
+  // 7. National Strategic City Landing Pages (/:citySlug for the 8 configured cities)
+  const citySlugMatch = lowerPath.match(/^\/([a-z0-9-]+)$/);
+  if (citySlugMatch) {
+    const city = findCityBySlug(citySlugMatch[1]);
+    if (city) {
+      const matching = activeListings.filter(({ listing }) => matchesCityListing(listing, city));
+      const canonicalPath = `/${city.slug}`;
+      const firstPhoto = matching[0]?.listing?.photos?.[0];
+
+      const breadcrumbSchema = {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Inicio', item: `${CANONICAL_ORIGIN}/` },
+          {
+            '@type': 'ListItem',
+            position: 2,
+            name: city.region,
+            item: `${CANONICAL_ORIGIN}${canonicalPath}`,
+          },
+          {
+            '@type': 'ListItem',
+            position: 3,
+            name: city.name,
+            item: `${CANONICAL_ORIGIN}${canonicalPath}`,
+          },
+        ],
+      };
+
+      const itemListSchema = {
+        '@context': 'https://schema.org',
+        '@type': 'ItemList',
+        name: city.h1,
+        numberOfItems: matching.length,
+        itemListElement: matching.slice(0, 20).map(({ listing }, idx) => ({
+          '@type': 'ListItem',
+          position: idx + 1,
+          url: `${CANONICAL_ORIGIN}/perfil/${listing.id}`,
+          name: `${listing.name} en ${city.name}`,
+        })),
+      };
+
+      const faqSchema = {
+        '@context': 'https://schema.org',
+        '@type': 'FAQPage',
+        mainEntity: city.localFaqs.map((faq) => ({
+          '@type': 'Question',
+          name: faq.question,
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: faq.answer,
+          },
+        })),
+      };
+
+      const neighborLinks = city.neighborSlugs
+        .map((s) => findCityBySlug(s))
+        .filter(Boolean)
+        .map((n) => `<a href="/${escapeHtml(n.slug)}">Avisos en ${escapeHtml(n.name)}</a>`)
+        .join(' · ');
+
+      const faqsHtml = city.localFaqs
+        .map(
+          (f) =>
+            `<dt>${escapeHtml(f.question)}</dt><dd>${escapeHtml(f.answer)}</dd>`
+        )
+        .join('');
+
+      const semanticHtml = `
+        <main>
+          <h1>${escapeHtml(city.h1)}</h1>
+          <p>${escapeHtml(city.editorialCopy)}</p>
+          <section>
+            <h2>Perfiles Verificados en ${escapeHtml(city.name)} (${escapeHtml(city.region)})</h2>
+            ${buildListingsLinksHtml(matching, 20, city.name)}
+          </section>
+          <p><a href="/moteles/${escapeHtml(city.slug)}">Guía de Moteles y Cabañas Discretas en ${escapeHtml(
+            city.name
+          )}</a></p>
+          <section>
+            <h2>Preguntas Frecuentes en ${escapeHtml(city.name)}</h2>
+            <dl>${faqsHtml}</dl>
+          </section>
+          ${neighborLinks ? `<nav aria-label="Ciudades cercanas">${neighborLinks}</nav>` : ''}
+          ${buildCommunesNavHtml()}
+        </main>
+      `.trim();
+
+      return {
+        status: 200,
+        canonicalPath,
+        robots: 'index, follow',
+        title: city.title,
+        description: city.metaDescription,
+        ogType: 'website',
+        ogImage: firstPhoto ? toAbsoluteUrl(firstPhoto) : DEFAULT_OG_IMAGE,
+        jsonLdList: [breadcrumbSchema, itemListSchema, faqSchema],
+        semanticHtml,
+      };
+    }
   }
 
   // Any other unmatched HTML route -> Real HTTP 404 (Zero Soft 404)

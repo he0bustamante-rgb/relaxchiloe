@@ -44,12 +44,32 @@ export const CHILE_REGIONS: RegionData[] = [
   {
     id: 'los_lagos',
     name: 'Región de Los Lagos',
-    comunas: ['Puerto Montt', 'Puerto Varas', 'Osorno', 'Calbuco', 'Frutillar'],
+    comunas: ['Puerto Montt', 'Osorno', 'Puerto Varas', 'Frutillar', 'Calbuco'],
+  },
+  {
+    id: 'aysen',
+    name: 'Región de Aysén',
+    comunas: ['Coyhaique', 'Puerto Aysén', 'Puerto Chacabuco'],
+  },
+  {
+    id: 'magallanes',
+    name: 'Región de Magallanes',
+    comunas: ['Punta Arenas', 'Puerto Natales'],
+  },
+  {
+    id: 'biobio',
+    name: 'Región del Biobío',
+    comunas: ['Concepción', 'San Pedro de la Paz', 'Talcahuano'],
   },
   {
     id: 'valparaiso',
     name: 'Región de Valparaíso',
-    comunas: ['Viña del Mar', 'Valparaíso', 'Concón', 'Reñaca'],
+    comunas: ['Viña del Mar', 'Reñaca', 'Concón', 'Valparaíso'],
+  },
+  {
+    id: 'antofagasta',
+    name: 'Región de Antofagasta',
+    comunas: ['Antofagasta', 'Mejillones', 'Calama'],
   },
   {
     id: 'rm',

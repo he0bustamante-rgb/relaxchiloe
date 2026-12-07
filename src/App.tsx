@@ -16,8 +16,11 @@ import { EXACT_RELAX_SECTIONS } from './constants/catalogConfig';
 import {
   getCategoryFromPathname,
   getCategoryPath,
+  getCityBySlug,
+  getCitySlugFromPathname,
   getCommuneBySlug,
   getCommuneSlugFromPathname,
+  getMotelCitySlugFromPathname,
   syncClientSeoMeta,
 } from './utils/seoRoutes';
 import {
@@ -109,6 +112,12 @@ export default function App() {
   const [routeComunaSlug, setRouteComunaSlug] = useState<string | null>(() =>
     getCommuneSlugFromPathname(window.location.pathname)
   );
+  const [routeCitySlug, setRouteCitySlug] = useState<string | null>(() =>
+    getCitySlugFromPathname(window.location.pathname)
+  );
+  const [routeMotelCitySlug, setRouteMotelCitySlug] = useState<string | null>(() =>
+    getMotelCitySlugFromPathname(window.location.pathname)
+  );
   const [routeCategory, setRouteCategory] = useState<CategoryType | null>(() =>
     getCategoryFromPathname(window.location.pathname)
   );
@@ -118,7 +127,10 @@ export default function App() {
   const [isAgeVerified, setIsAgeVerified] = useState<boolean>(() => {
     return localStorage.getItem('relaxchiloe_age_verified') === 'true';
   });
-  const [selectedRegion, setSelectedRegion] = useState<string>('chiloe');
+  const [selectedRegion, setSelectedRegion] = useState<string>(() => {
+    const initialCity = getCityBySlug(getCitySlugFromPathname(window.location.pathname));
+    return initialCity ? initialCity.regionId : 'chiloe';
+  });
 
   // Real-time Firestore active listings & current user's own listings
   const [liveListings, setLiveListings] = useState<Listing[]>([]);
@@ -137,6 +149,8 @@ export default function App() {
     setSelectedListing(null);
     setPendingProfileId(null);
     setRouteComunaSlug(null);
+    setRouteCitySlug(null);
+    setRouteMotelCitySlug(null);
     setRouteCategory(null);
     safePushPath(TAB_TO_PATH[tab]);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -146,6 +160,8 @@ export default function App() {
     setCurrentTabState('portal');
     setSelectedListing(null);
     setPendingProfileId(null);
+    setRouteCitySlug(null);
+    setRouteMotelCitySlug(null);
     setRouteCategory(null);
     if (slug && getCommuneBySlug(slug)) {
       setSelectedRegion('chiloe');
@@ -157,17 +173,67 @@ export default function App() {
     }
   }, []);
 
+  const navigateToCity = useCallback((slug: string | null) => {
+    setCurrentTabState('portal');
+    setSelectedListing(null);
+    setPendingProfileId(null);
+    setRouteComunaSlug(null);
+    setRouteMotelCitySlug(null);
+    setRouteCategory(null);
+    const city = getCityBySlug(slug);
+    if (city) {
+      setSelectedRegion(city.regionId);
+      setRouteCitySlug(city.slug);
+      safePushPath(`/${city.slug}`);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      setRouteCitySlug(null);
+      safePushPath('/');
+    }
+  }, []);
+
+  const navigateToMotelsCity = useCallback((slug: string | null) => {
+    setCurrentTabState('motels');
+    setSelectedListing(null);
+    setPendingProfileId(null);
+    setRouteComunaSlug(null);
+    setRouteCitySlug(null);
+    setRouteCategory(null);
+    const city = getCityBySlug(slug);
+    if (city) {
+      setRouteMotelCitySlug(city.slug);
+      safePushPath(`/moteles/${city.slug}`);
+    } else {
+      setRouteMotelCitySlug(null);
+      safePushPath('/moteles');
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
   const navigateToCategory = useCallback((categoryId: CategoryType | null) => {
     setCurrentTabState('portal');
     setSelectedListing(null);
     setPendingProfileId(null);
     setRouteComunaSlug(null);
+    setRouteCitySlug(null);
+    setRouteMotelCitySlug(null);
     if (categoryId && categoryId !== 'todos') {
       setRouteCategory(categoryId);
       safePushPath(getCategoryPath(categoryId));
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } else {
       setRouteCategory(null);
+      safePushPath('/');
+    }
+  }, []);
+
+  const handleRegionChangeFromNavbar = useCallback((nextRegion: string) => {
+    setSelectedRegion(nextRegion);
+    setRouteComunaSlug(null);
+    setRouteCitySlug(null);
+    setRouteMotelCitySlug(null);
+    setRouteCategory(null);
+    if (window.location.pathname !== '/') {
       safePushPath('/');
     }
   }, []);
@@ -181,12 +247,21 @@ export default function App() {
         const nextTab = getTabFromLocation();
         const nextProfile = getProfileIdFromLocation();
         const nextComuna = getCommuneSlugFromPathname(window.location.pathname);
+        const nextCity = getCitySlugFromPathname(window.location.pathname);
+        const nextMotelCity = getMotelCitySlugFromPathname(window.location.pathname);
         const nextCategory = getCategoryFromPathname(window.location.pathname);
         setCurrentTabState(nextTab);
         setPendingProfileId(nextProfile);
         setRouteComunaSlug(nextComuna);
+        setRouteCitySlug(nextCity);
+        setRouteMotelCitySlug(nextMotelCity);
         setRouteCategory(nextCategory);
-        if (nextComuna) setSelectedRegion('chiloe');
+        if (nextComuna) {
+          setSelectedRegion('chiloe');
+        } else if (nextCity) {
+          const matchedCity = getCityBySlug(nextCity);
+          if (matchedCity) setSelectedRegion(matchedCity.regionId);
+        }
         if (!nextProfile) setSelectedListing(null);
       }
     };
@@ -274,6 +349,28 @@ export default function App() {
       });
       return;
     }
+    if (currentTab === 'portal' && routeCitySlug) {
+      const city = getCityBySlug(routeCitySlug);
+      if (city) {
+        syncClientSeoMeta({
+          title: city.title,
+          description: city.metaDescription,
+          canonicalPath: `/${city.slug}`,
+        });
+        return;
+      }
+    }
+    if (currentTab === 'motels' && routeMotelCitySlug) {
+      const city = getCityBySlug(routeMotelCitySlug);
+      if (city) {
+        syncClientSeoMeta({
+          title: city.motelTitle,
+          description: city.motelDescription,
+          canonicalPath: `/moteles/${city.slug}`,
+        });
+        return;
+      }
+    }
     if (currentTab === 'portal' && routeComunaSlug) {
       const commune = getCommuneBySlug(routeComunaSlug);
       if (commune) {
@@ -329,7 +426,15 @@ export default function App() {
       description: meta.description,
       canonicalPath: meta.path,
     });
-  }, [currentTab, selectedListing, isAdminView, routeComunaSlug, routeCategory]);
+  }, [
+    currentTab,
+    selectedListing,
+    isAdminView,
+    routeComunaSlug,
+    routeCitySlug,
+    routeMotelCitySlug,
+    routeCategory,
+  ]);
 
   const showNotification = (msg: string) => {
     setNotification(msg);
@@ -358,10 +463,14 @@ export default function App() {
 
   const handleCloseListing = () => {
     setSelectedListing(null);
-    if (currentTab === 'portal' && routeComunaSlug) {
+    if (currentTab === 'portal' && routeCitySlug) {
+      safePushPath(`/${routeCitySlug}`);
+    } else if (currentTab === 'portal' && routeComunaSlug) {
       safePushPath(`/chiloe/${routeComunaSlug}`);
     } else if (currentTab === 'portal' && routeCategory && routeCategory !== 'todos') {
       safePushPath(getCategoryPath(routeCategory));
+    } else if (currentTab === 'motels' && routeMotelCitySlug) {
+      safePushPath(`/moteles/${routeMotelCitySlug}`);
     } else {
       safePushPath(TAB_TO_PATH[currentTab]);
     }
@@ -410,7 +519,7 @@ export default function App() {
         currentTab={currentTab}
         setCurrentTab={setCurrentTab}
         selectedRegion={selectedRegion}
-        setSelectedRegion={setSelectedRegion}
+        setSelectedRegion={handleRegionChangeFromNavbar}
         onOpenPublish={() => setIsPublishOpen(true)}
         onOpenMyAds={() => setIsMyAdsOpen(true)}
         onOpenAdmin={() => {
@@ -436,15 +545,18 @@ export default function App() {
             selectedRegion={selectedRegion}
             setSelectedRegion={setSelectedRegion}
             routeComunaSlug={routeComunaSlug}
+            routeCitySlug={routeCitySlug}
             routeCategory={routeCategory}
             onNavigateCommune={navigateToCommune}
+            onNavigateCity={navigateToCity}
             onNavigateCategory={navigateToCategory}
+            onNavigateMotelsCity={navigateToMotelsCity}
             onSelectListing={handleSelectListing}
             onWhatsAppClick={handleWhatsAppClick}
             onOpenPublish={() => setIsPublishOpen(true)}
             onOpenForum={() => setCurrentTab('forum')}
             onOpenStories={() => setCurrentTab('stories')}
-            onOpenMotels={() => setCurrentTab('motels')}
+            onOpenMotels={() => navigateToMotelsCity(null)}
             favorites={favorites}
             onToggleFavorite={handleToggleFavorite}
           />
@@ -461,7 +573,13 @@ export default function App() {
 
           {currentTab === 'stories' && <StoriesSectionView />}
 
-          {currentTab === 'motels' && <MotelGuideView />}
+          {currentTab === 'motels' && (
+            <MotelGuideView
+              citySlug={routeMotelCitySlug}
+              onSelectCityMotels={navigateToMotelsCity}
+              onOpenCityDirectory={navigateToCity}
+            />
+          )}
         </Suspense>
       </main>
 

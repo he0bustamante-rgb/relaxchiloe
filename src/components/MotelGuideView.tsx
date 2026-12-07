@@ -7,31 +7,66 @@ import {
   Building2,
   ExternalLink,
   Info,
+  ArrowRight,
 } from 'lucide-react';
 import { MotelGuide } from '../types';
 import { subscribePublicMotels } from '../services/api';
+import {
+  CITIES_SEO_CONFIG,
+  getCityBySlug,
+  isPlainLeftClick,
+  matchesCityMotel,
+} from '../utils/seoRoutes';
 
-export const MotelGuideView: React.FC = () => {
+interface MotelGuideViewProps {
+  citySlug?: string | null;
+  onSelectCityMotels?: (slug: string | null) => void;
+  onOpenCityDirectory?: (slug: string | null) => void;
+}
+
+export const MotelGuideView: React.FC<MotelGuideViewProps> = ({
+  citySlug = null,
+  onSelectCityMotels,
+  onOpenCityDirectory,
+}) => {
   const [liveMotels, setLiveMotels] = useState<MotelGuide[]>([]);
   const [selectedComuna, setSelectedComuna] = useState<string>('all');
+
+  const activeCity = useMemo(() => getCityBySlug(citySlug), [citySlug]);
 
   useEffect(() => {
     const unsubscribe = subscribePublicMotels(setLiveMotels);
     return () => unsubscribe();
   }, []);
 
+  useEffect(() => {
+    setSelectedComuna('all');
+  }, [citySlug]);
+
   const availableComunas = useMemo(() => {
-    const set = new Set<string>(['Castro', 'Ancud', 'Quellón']);
+    if (activeCity) {
+      const set = new Set<string>(activeCity.comunasRelacionadas);
+      liveMotels
+        .filter((m) => matchesCityMotel(m, activeCity))
+        .forEach((m) => set.add(m.comuna));
+      return Array.from(set);
+    }
+    const set = new Set<string>(['Castro', 'Ancud', 'Quellón', 'Dalcahue', 'Chonchi']);
     liveMotels.forEach((m) => set.add(m.comuna));
     return Array.from(set);
-  }, [liveMotels]);
+  }, [liveMotels, activeCity]);
 
   const filteredMotels = useMemo(() => {
     return liveMotels.filter((m) => {
-      if (selectedComuna !== 'all' && m.comuna !== selectedComuna) return false;
+      if (activeCity && !matchesCityMotel(m, activeCity)) return false;
+      if (selectedComuna !== 'all') {
+        const target = selectedComuna.toLowerCase();
+        const item = m.comuna.toLowerCase();
+        if (item !== target && !item.includes(target.split(' ')[0])) return false;
+      }
       return true;
     });
-  }, [liveMotels, selectedComuna]);
+  }, [liveMotels, activeCity, selectedComuna]);
 
   const formatCLP = (amount: number) => {
     return new Intl.NumberFormat('es-CL', {
@@ -44,40 +79,110 @@ export const MotelGuideView: React.FC = () => {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-24 md:pb-14 space-y-8">
       {/* Luxury Editorial Header */}
-      <div className="bg-[#131115] p-6 sm:p-8 rounded-2xl border border-white/[0.08]">
+      <div className="bg-[#131115] p-6 sm:p-8 rounded-2xl border border-white/[0.08] space-y-5">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="space-y-2">
             <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#D4AF37]">
-              Guía Verificada de Alojamientos Discretos · Chiloé
+              {activeCity
+                ? `Guía Verificada de Alojamientos Discretos · ${activeCity.region}`
+                : 'Guía Verificada de Alojamientos Discretos · Chiloé y Chile'}
             </p>
             <h1 className="font-editorial text-3xl sm:text-4xl font-semibold text-[#F5F1EB]">
-              Moteles & Cabañas Privadas en Chiloé
+              {activeCity
+                ? activeCity.motelTitle.split(' | ')[0]
+                : 'Moteles & Cabañas Privadas en Chiloé'}
             </h1>
             <p className="text-xs sm:text-sm text-[#A69F96] max-w-2xl leading-relaxed">
-              Publicamos únicamente establecimientos reales con direcciones verificadas y fotografía
-              oficial autorizada por cada recinto para garantizar información veraz y respaldo legal.
+              {activeCity
+                ? `${activeCity.motelIntro} Publicamos únicamente establecimientos reales con dirección verificada y fotografía oficial autorizada.`
+                : 'Publicamos únicamente establecimientos reales con direcciones verificadas y fotografía oficial autorizada por cada recinto para garantizar información veraz y respaldo legal.'}
             </p>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <select
               value={selectedComuna}
               onChange={(e) => setSelectedComuna(e.target.value)}
               aria-label="Filtrar moteles por comuna"
               className="bg-[#09080A] border border-white/[0.1] rounded-xl px-4 py-2.5 text-xs font-medium text-[#F5F1EB] focus:outline-none focus:border-[#D4AF37] cursor-pointer"
             >
-              <option value="all">Todas las Comunas</option>
+              <option value="all">
+                {activeCity ? `Todo ${activeCity.name}` : 'Todas las Comunas'}
+              </option>
               {availableComunas.map((comuna) => (
                 <option key={comuna} value={comuna}>
                   {comuna}
                 </option>
               ))}
             </select>
+
+            {activeCity && (
+              <a
+                href={`/${activeCity.slug}`}
+                onClick={(e) => {
+                  if (isPlainLeftClick(e)) {
+                    e.preventDefault();
+                    onOpenCityDirectory?.(activeCity.slug);
+                  }
+                }}
+                className="px-4 py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#E5C668] text-[#09080A] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+              >
+                <span>Avisos en {activeCity.name}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </a>
+            )}
           </div>
         </div>
+
+        {/* Crawlable Geographic Navigation Bar: Chiloé + 8 Chilean Cities */}
+        <nav
+          aria-label="Guías de moteles por ciudad en Chile"
+          className="pt-4 border-t border-white/[0.08] flex items-center gap-1.5 overflow-x-auto scrollbar-none"
+        >
+          <a
+            href="/moteles"
+            aria-current={!activeCity ? 'page' : undefined}
+            onClick={(e) => {
+              if (isPlainLeftClick(e)) {
+                e.preventDefault();
+                onSelectCityMotels?.(null);
+              }
+            }}
+            className={`px-3 py-1.5 rounded-lg text-xs whitespace-nowrap shrink-0 border transition-colors ${
+              !activeCity
+                ? 'bg-[#D4AF37] text-[#09080A] border-[#D4AF37] font-semibold'
+                : 'bg-[#09080A] border-white/[0.08] text-[#D6CFC6] hover:border-[#D4AF37]/50 hover:text-white'
+            }`}
+          >
+            Chiloé
+          </a>
+          {CITIES_SEO_CONFIG.map((city) => {
+            const isCurrent = activeCity?.slug === city.slug;
+            return (
+              <a
+                key={city.slug}
+                href={`/moteles/${city.slug}`}
+                aria-current={isCurrent ? 'page' : undefined}
+                onClick={(e) => {
+                  if (isPlainLeftClick(e)) {
+                    e.preventDefault();
+                    onSelectCityMotels?.(city.slug);
+                  }
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs whitespace-nowrap shrink-0 border transition-colors ${
+                  isCurrent
+                    ? 'bg-[#D4AF37] text-[#09080A] border-[#D4AF37] font-semibold'
+                    : 'bg-[#09080A] border-white/[0.08] text-[#D6CFC6] hover:border-[#D4AF37]/50 hover:text-white'
+                }`}
+              >
+                {city.name}
+              </a>
+            );
+          })}
+        </nav>
       </div>
 
-      {/* Live Authorized Motels from Firestore */}
+      {/* Live Authorized Motels from SQLite */}
       {filteredMotels.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {filteredMotels.map((motel) => (
@@ -108,11 +213,13 @@ export const MotelGuideView: React.FC = () => {
                   <div>
                     <div className="flex items-center gap-1.5 text-xs text-[#D4AF37] font-medium mb-1">
                       <MapPin className="w-3.5 h-3.5" />
-                      <span>{motel.comuna}, Chiloé</span>
+                      <span>
+                        {activeCity ? `${motel.comuna}, ${activeCity.region}` : motel.comuna}
+                      </span>
                     </div>
-                    <h3 className="font-editorial text-2xl font-semibold text-[#F5F1EB]">
+                    <h2 className="font-editorial text-2xl font-semibold text-[#F5F1EB]">
                       {motel.name}
-                    </h3>
+                    </h2>
                     <p className="text-xs text-[#A69F96] mt-1">{motel.address}</p>
                   </div>
 
@@ -174,8 +281,100 @@ export const MotelGuideView: React.FC = () => {
             </article>
           ))}
         </div>
+      ) : activeCity ? (
+        /* City-specific Anti-Thin-Content Partner Onboarding (ZERO Fake Motels) */
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="bg-[#131115] border border-[#D4AF37]/30 rounded-2xl p-6 sm:p-7 flex flex-col justify-between space-y-5">
+            <div className="space-y-4">
+              <div className="w-11 h-11 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/30 flex items-center justify-center text-[#D4AF37]">
+                <Building2 className="w-5 h-5" />
+              </div>
+
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#D4AF37]">
+                  Guía Oficial · {activeCity.region}
+                </p>
+                <h2 className="font-editorial text-3xl font-semibold text-[#F5F1EB] mt-1">
+                  ¿Administras un motel o cabaña discreta en {activeCity.name}?
+                </h2>
+                <p className="text-xs sm:text-sm text-[#A69F96] mt-2 leading-relaxed">
+                  {activeCity.motelIntro} No inventamos recintos ni copiamos fotos sin permiso:
+                  incorporamos únicamente moteles, suites y cabañas verificadas en{' '}
+                  {activeCity.comunasRelacionadas.join(', ')}.
+                </p>
+              </div>
+
+              <ul className="space-y-2 text-xs text-[#D6CFC6]">
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#D4AF37] shrink-0 mt-0.5" />
+                  <span>Ficha oficial con fotografías propias y tarifas referenciales en CLP.</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#D4AF37] shrink-0 mt-0.5" />
+                  <span>Llamada directa a recepción sin intermediarios ni comisiones por estadía.</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#D4AF37] shrink-0 mt-0.5" />
+                  <span>
+                    Posicionamiento orgánico dedicado en <span className="font-mono text-[#E5C668]">/moteles/{activeCity.slug}</span>.
+                  </span>
+                </li>
+              </ul>
+            </div>
+
+            <div className="flex flex-wrap gap-2.5 pt-2">
+              <a
+                href={`/${activeCity.slug}`}
+                onClick={(e) => {
+                  if (isPlainLeftClick(e)) {
+                    e.preventDefault();
+                    onOpenCityDirectory?.(activeCity.slug);
+                  }
+                }}
+                className="px-4 py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#E5C668] text-[#09080A] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+              >
+                <span>Ver Avisos en {activeCity.name}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </a>
+              <a
+                href="/moteles"
+                onClick={(e) => {
+                  if (isPlainLeftClick(e)) {
+                    e.preventDefault();
+                    onSelectCityMotels?.(null);
+                  }
+                }}
+                className="px-4 py-2.5 rounded-xl bg-[#1A171D] hover:bg-white/[0.1] text-[#F5F1EB] border border-white/[0.08] text-xs font-medium"
+              >
+                Ver Moteles de Chiloé
+              </a>
+            </div>
+          </div>
+
+          <div className="bg-[#131115] border border-white/[0.08] rounded-2xl p-6 sm:p-7 space-y-4">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#D4AF37]">
+              Sectores de Alojamiento en {activeCity.name}
+            </p>
+            <h3 className="font-editorial text-2xl font-semibold text-[#F5F1EB]">
+              Privacidad y coordinación en {activeCity.region}
+            </h3>
+            <p className="text-xs sm:text-sm text-[#D6CFC6] leading-relaxed">
+              {activeCity.editorialCopy}
+            </p>
+            <div className="flex flex-wrap gap-1.5 pt-2">
+              {activeCity.comunasRelacionadas.map((sector) => (
+                <span
+                  key={sector}
+                  className="text-[11px] px-2.5 py-1 rounded-lg bg-[#09080A] border border-white/[0.08] text-[#D6CFC6]"
+                >
+                  {sector}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
       ) : (
-        /* Verified Public Reference & Partner Onboarding (ZERO Fake Motels) */
+        /* Verified Public Reference & Partner Onboarding for Chiloé (ZERO Fake Motels) */
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Verified Public Directory Entry: Motel Muac (Castro) */}
           <article className="bg-[#131115] border border-[#D4AF37]/30 rounded-2xl p-6 sm:p-7 flex flex-col justify-between space-y-5">
@@ -254,12 +453,12 @@ export const MotelGuideView: React.FC = () => {
 
               <div>
                 <h2 className="font-editorial text-3xl font-semibold text-[#F5F1EB]">
-                  ¿Administras un motel o cabaña privada en Chiloé?
+                  ¿Administras un motel o cabaña privada en Chiloé o Chile?
                 </h2>
                 <p className="text-xs sm:text-sm text-[#A69F96] mt-2 leading-relaxed">
                   En RelaxChiloé no utilizamos fotografías inventadas ni direcciones ficticias.
-                  Integramos moteles, suites y cabañas reales en Castro, Ancud, Dalcahue, Chonchi y
-                  Quellón mediante autorización directa del establecimiento.
+                  Integramos moteles, suites y cabañas reales en Castro, Ancud, Quellón y las 8
+                  ciudades principales de Chile mediante autorización directa del establecimiento.
                 </p>
               </div>
 

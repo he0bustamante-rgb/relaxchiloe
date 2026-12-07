@@ -51,6 +51,7 @@ import { ArchitectureView } from './ArchitectureView';
 import { BusinessCalculatorView } from './BusinessCalculatorView';
 import { AdminSiteMediaManager } from './AdminSiteMediaManager';
 import { AdminDirectPublishModule } from './AdminDirectPublishModule';
+import { CHILE_REGIONS } from '../constants/catalogConfig';
 import { useAuth } from '../contexts/AuthContext';
 import { validateChileanRut } from '../utils/chileValidation';
 import { processImageForUpload, uploadBlobWithFallback } from '../utils/imageCompression';
@@ -1866,14 +1867,21 @@ export const ExternalAdminPortal: React.FC<ExternalAdminPortalProps> = ({ onExit
                   />
                 </div>
                 <div>
-                  <label className="block text-[#D6CFC6] mb-1">Comuna *</label>
+                  <label className="block text-[#D6CFC6] mb-1">Ciudad / Comuna *</label>
                   <input
                     type="text"
                     required
+                    list="admin-motel-comunas"
                     value={motelComuna}
                     onChange={(e) => setMotelComuna(e.target.value)}
+                    placeholder="Ej: Castro, Puerto Montt, Punta Arenas..."
                     className="w-full bg-[#09080A] border border-white/10 rounded-lg px-3 py-2 text-white"
                   />
+                  <datalist id="admin-motel-comunas">
+                    {CHILE_REGIONS.flatMap((reg) => reg.comunas).map((comunaName) => (
+                      <option key={comunaName} value={comunaName} />
+                    ))}
+                  </datalist>
                 </div>
               </div>
 

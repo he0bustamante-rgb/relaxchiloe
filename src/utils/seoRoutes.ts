@@ -1,5 +1,22 @@
 import type React from 'react';
 import { CategoryType } from '../types';
+import {
+  CITIES_SEO_CONFIG,
+  CitySeoConfig,
+  findCityByRegionOrComuna,
+  findCityBySlug,
+  matchesCityListing,
+  matchesCityMotel,
+} from '../../shared/citiesSeoConfig.js';
+
+export {
+  CITIES_SEO_CONFIG,
+  findCityByRegionOrComuna,
+  findCityBySlug,
+  matchesCityListing,
+  matchesCityMotel,
+};
+export type { CitySeoConfig };
 
 export const CANONICAL_ORIGIN = 'https://www.relaxxchiloe.cl';
 
@@ -161,6 +178,27 @@ export function getCategoryFromPathname(pathname: string): CategoryType | null {
   const match = pathname.toLowerCase().match(/^\/categoria\/([a-z0-9_-]+)\/?$/);
   if (!match) return null;
   return getCategoryIdFromSlug(match[1]);
+}
+
+export function getCityBySlug(slug: string | null | undefined): CitySeoConfig | null {
+  return findCityBySlug(slug);
+}
+
+export function getCitySlugFromPathname(pathname: string): string | null {
+  const match = pathname.toLowerCase().match(/^\/([a-z0-9-]+)\/?$/);
+  if (!match) return null;
+  return findCityBySlug(match[1]) ? match[1] : null;
+}
+
+export function getMotelCitySlugFromPathname(pathname: string): string | null {
+  const match = pathname.toLowerCase().match(/^\/moteles\/([a-z0-9-]+)\/?$/);
+  if (!match) return null;
+  return findCityBySlug(match[1]) ? match[1] : null;
+}
+
+export function getCityByComunaValue(comunaValue: string | null | undefined): CitySeoConfig | null {
+  if (!comunaValue || comunaValue === 'all') return null;
+  return findCityByRegionOrComuna(null, comunaValue);
 }
 
 export function isPlainLeftClick(e: React.MouseEvent): boolean {

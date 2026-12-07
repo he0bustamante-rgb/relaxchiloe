@@ -1640,10 +1640,14 @@ export const AdminDirectPublishModule: React.FC<AdminDirectPublishModuleProps> =
                       onChange={(e) => setForumComuna(e.target.value)}
                       className="w-full bg-[#09080A] border border-white/10 rounded-lg px-3 py-2 text-xs text-white"
                     >
-                      {CHILE_REGIONS[0].comunas.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
+                      {CHILE_REGIONS.map((reg) => (
+                        <optgroup key={reg.id} label={reg.name}>
+                          {reg.comunas.map((c) => (
+                            <option key={`${reg.id}-${c}`} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                        </optgroup>
                       ))}
                     </select>
                   </div>
@@ -1708,10 +1712,14 @@ export const AdminDirectPublishModule: React.FC<AdminDirectPublishModuleProps> =
                       onChange={(e) => setRelatoComuna(e.target.value)}
                       className="w-full bg-[#09080A] border border-white/10 rounded-lg px-3 py-2 text-xs text-white"
                     >
-                      {CHILE_REGIONS[0].comunas.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
+                      {CHILE_REGIONS.map((reg) => (
+                        <optgroup key={reg.id} label={reg.name}>
+                          {reg.comunas.map((c) => (
+                            <option key={`${reg.id}-${c}`} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                        </optgroup>
                       ))}
                     </select>
                   </div>
