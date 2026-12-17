@@ -26,7 +26,8 @@ import {
   Zap,
 } from 'lucide-react';
 import { AdminDirectStory, CategoryType, ForumTopic, Listing } from '../types';
-import { CHILE_REGIONS, EXACT_RELAX_SECTIONS } from '../constants/catalogConfig';
+import { EXACT_RELAX_SECTIONS } from '../constants/catalogConfig';
+import { ChileLocationPicker } from './ChileLocationPicker';
 import {
   adminDeleteDirectStory,
   adminDirectCreateProfile,
@@ -125,8 +126,10 @@ export const AdminDirectPublishModule: React.FC<AdminDirectPublishModuleProps> =
 
   const [name, setName] = useState('');
   const [age, setAge] = useState<number>(24);
-  const [region, setRegion] = useState('chiloe');
-  const [comuna, setComuna] = useState('Castro (Centro)');
+  const [region, setRegion] = useState('Región de Los Lagos');
+  const [comuna, setComuna] = useState('Castro (Chiloé)');
+  const [isTouring, setIsTouring] = useState(false);
+  const [touringUntil, setTouringUntil] = useState('');
   const [category, setCategory] = useState<CategoryType>('elite');
   const [providerType, setProviderType] = useState<'independiente' | 'agencia'>('independiente');
   const [nationality, setNationality] = useState('Chilena');
@@ -196,13 +199,15 @@ export const AdminDirectPublishModule: React.FC<AdminDirectPublishModuleProps> =
   // Forum topic fields
   const [forumTitle, setForumTitle] = useState('');
   const [forumCategory, setForumCategory] = useState<ForumTopic['category']>('seguridad');
-  const [forumComuna, setForumComuna] = useState('Castro');
+  const [forumRegion, setForumRegion] = useState('Región de Los Lagos');
+  const [forumComuna, setForumComuna] = useState('Castro (Chiloé)');
   const [forumContent, setForumContent] = useState('');
   const [forumPinned, setForumPinned] = useState(true);
 
   // Relato fields
   const [relatoTitle, setRelatoTitle] = useState('');
-  const [relatoComuna, setRelatoComuna] = useState('Castro');
+  const [relatoRegion, setRelatoRegion] = useState('Región de Los Lagos');
+  const [relatoComuna, setRelatoComuna] = useState('Castro (Chiloé)');
   const [relatoTagsText, setRelatoTagsText] = useState('Chiloé, VIP, Nocturno');
   const [relatoContent, setRelatoContent] = useState('');
 
@@ -222,7 +227,10 @@ export const AdminDirectPublishModule: React.FC<AdminDirectPublishModuleProps> =
   // Edit form fields
   const [editName, setEditName] = useState('');
   const [editAge, setEditAge] = useState(24);
-  const [editComuna, setEditComuna] = useState('Castro (Centro)');
+  const [editRegion, setEditRegion] = useState('Región de Los Lagos');
+  const [editComuna, setEditComuna] = useState('Castro (Chiloé)');
+  const [editIsTouring, setEditIsTouring] = useState(false);
+  const [editTouringUntil, setEditTouringUntil] = useState('');
   const [editCategory, setEditCategory] = useState<CategoryType>('elite');
   const [editTitle, setEditTitle] = useState('');
   const [editDesc, setEditDesc] = useState('');
@@ -254,10 +262,7 @@ export const AdminDirectPublishModule: React.FC<AdminDirectPublishModuleProps> =
     return () => unsubStories();
   }, []);
 
-  const selectedRegionData = useMemo(
-    () => CHILE_REGIONS.find((r) => r.id === region) || CHILE_REGIONS[0],
-    [region]
-  );
+
 
   const managedListings = useMemo(() => {
     const base = onlyAdminCreated ? listings.filter((l) => l.createdByAdmin) : listings;
@@ -378,6 +383,8 @@ export const AdminDirectPublishModule: React.FC<AdminDirectPublishModuleProps> =
         nationality: nationality.trim() || 'Chilena',
         region,
         comuna,
+        isTouring,
+        touringUntil: isTouring ? touringUntil.trim() || null : null,
         title: title.trim(),
         description: description.trim(),
         photos: photos.map((p) => p.url),
@@ -413,6 +420,8 @@ export const AdminDirectPublishModule: React.FC<AdminDirectPublishModuleProps> =
       setName('');
       setTitle('');
       setDescription('');
+      setIsTouring(false);
+      setTouringUntil('');
       setPhotos([]);
       setVideoUrl(null);
       setVideoStoragePath(null);
@@ -583,7 +592,10 @@ export const AdminDirectPublishModule: React.FC<AdminDirectPublishModuleProps> =
     setEditingListing(item);
     setEditName(item.name);
     setEditAge(item.age);
+    setEditRegion(item.region || 'Región de Los Lagos');
     setEditComuna(item.comuna);
+    setEditIsTouring(Boolean(item.isTouring));
+    setEditTouringUntil(item.touringUntil || '');
     setEditCategory(item.category);
     setEditTitle(item.title);
     setEditDesc(item.description);
@@ -673,7 +685,10 @@ export const AdminDirectPublishModule: React.FC<AdminDirectPublishModuleProps> =
       await adminDirectEditProfile(editingListing.id, {
         name: editName.trim(),
         age: editAge,
+        region: editRegion,
         comuna: editComuna,
+        isTouring: editIsTouring,
+        touringUntil: editIsTouring ? editTouringUntil.trim() || null : null,
         category: editCategory,
         title: editTitle.trim(),
         description: editDesc.trim(),
@@ -960,39 +975,23 @@ export const AdminDirectPublishModule: React.FC<AdminDirectPublishModuleProps> =
                 />
               </div>
 
-              <div>
-                <label className="block text-[11px] text-[#A69F96] mb-1">Región</label>
-                <select
-                  value={region}
-                  onChange={(e) => {
-                    const nextReg = e.target.value;
+              <div className="sm:col-span-2 lg:col-span-2">
+                <ChileLocationPicker
+                  region={region}
+                  comuna={comuna}
+                  onChange={({ region: nextReg, comuna: nextCom }) => {
                     setRegion(nextReg);
-                    const found = CHILE_REGIONS.find((r) => r.id === nextReg);
-                    if (found?.comunas[0]) setComuna(found.comunas[0]);
+                    setComuna(nextCom);
                   }}
-                  className="w-full bg-[#09080A] border border-white/10 rounded-lg px-3 py-2 text-xs text-white focus:border-[#D4AF37] focus:outline-none"
-                >
-                  {CHILE_REGIONS.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[11px] text-[#A69F96] mb-1">Comuna *</label>
-                <select
-                  value={comuna}
-                  onChange={(e) => setComuna(e.target.value)}
-                  className="w-full bg-[#09080A] border border-white/10 rounded-lg px-3 py-2 text-xs text-white focus:border-[#D4AF37] focus:outline-none"
-                >
-                  {selectedRegionData.comunas.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
+                  showTouringOption
+                  isTouring={isTouring}
+                  touringUntil={touringUntil}
+                  onTouringChange={({ isTouring: nextT, touringUntil: nextUntil }) => {
+                    setIsTouring(nextT);
+                    setTouringUntil(nextUntil);
+                  }}
+                  compact
+                />
               </div>
 
               <div>
@@ -1633,34 +1632,27 @@ export const AdminDirectPublishModule: React.FC<AdminDirectPublishModuleProps> =
                       <option value="lista_negra">Alertas Comunitarias</option>
                     </select>
                   </div>
-                  <div>
-                    <label className="block text-[11px] text-[#A69F96] mb-1">Comuna</label>
-                    <select
-                      value={forumComuna}
-                      onChange={(e) => setForumComuna(e.target.value)}
-                      className="w-full bg-[#09080A] border border-white/10 rounded-lg px-3 py-2 text-xs text-white"
-                    >
-                      {CHILE_REGIONS.map((reg) => (
-                        <optgroup key={reg.id} label={reg.name}>
-                          {reg.comunas.map((c) => (
-                            <option key={`${reg.id}-${c}`} value={c}>
-                              {c}
-                            </option>
-                          ))}
-                        </optgroup>
-                      ))}
-                    </select>
+                  <div className="md:col-span-2">
+                    <ChileLocationPicker
+                      region={forumRegion}
+                      comuna={forumComuna}
+                      onChange={({ region: nextReg, comuna: nextCom }) => {
+                        setForumRegion(nextReg);
+                        setForumComuna(nextCom);
+                      }}
+                      compact
+                    />
                   </div>
-                  <div className="flex items-end pb-2">
-                    <label className="flex items-center gap-2 text-xs text-[#E5C668] cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={forumPinned}
-                        onChange={(e) => setForumPinned(e.target.checked)}
-                      />
-                      <span>Fijar arriba en el Foro</span>
-                    </label>
-                  </div>
+                </div>
+                <div className="pt-1">
+                  <label className="inline-flex items-center gap-2 text-xs text-[#E5C668] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={forumPinned}
+                      onChange={(e) => setForumPinned(e.target.checked)}
+                    />
+                    <span>Fijar arriba en el Foro</span>
+                  </label>
                 </div>
                 <div>
                   <label className="block text-[11px] text-[#A69F96] mb-1">Título *</label>
@@ -1694,7 +1686,7 @@ export const AdminDirectPublishModule: React.FC<AdminDirectPublishModuleProps> =
                   Publicar Relato Directo en Portada de Relatos
                 </h3>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <div className="md:col-span-2">
+                  <div className="md:col-span-3">
                     <label className="block text-[11px] text-[#A69F96] mb-1">Título del relato *</label>
                     <input
                       type="text"
@@ -1705,23 +1697,16 @@ export const AdminDirectPublishModule: React.FC<AdminDirectPublishModuleProps> =
                       className="w-full bg-[#09080A] border border-white/10 rounded-lg px-3 py-2 text-xs text-white"
                     />
                   </div>
-                  <div>
-                    <label className="block text-[11px] text-[#A69F96] mb-1">Comuna</label>
-                    <select
-                      value={relatoComuna}
-                      onChange={(e) => setRelatoComuna(e.target.value)}
-                      className="w-full bg-[#09080A] border border-white/10 rounded-lg px-3 py-2 text-xs text-white"
-                    >
-                      {CHILE_REGIONS.map((reg) => (
-                        <optgroup key={reg.id} label={reg.name}>
-                          {reg.comunas.map((c) => (
-                            <option key={`${reg.id}-${c}`} value={c}>
-                              {c}
-                            </option>
-                          ))}
-                        </optgroup>
-                      ))}
-                    </select>
+                  <div className="md:col-span-3">
+                    <ChileLocationPicker
+                      region={relatoRegion}
+                      comuna={relatoComuna}
+                      onChange={({ region: nextReg, comuna: nextCom }) => {
+                        setRelatoRegion(nextReg);
+                        setRelatoComuna(nextCom);
+                      }}
+                      compact
+                    />
                   </div>
                 </div>
                 <div>
@@ -2061,14 +2046,22 @@ export const AdminDirectPublishModule: React.FC<AdminDirectPublishModuleProps> =
                   className="w-full bg-[#09080A] border border-white/10 rounded-lg px-3 py-2 text-xs text-white font-mono"
                 />
               </div>
-              <div>
-                <label className="block text-[11px] text-[#A69F96] mb-1">Comuna</label>
-                <input
-                  type="text"
-                  required
-                  value={editComuna}
-                  onChange={(e) => setEditComuna(e.target.value)}
-                  className="w-full bg-[#09080A] border border-white/10 rounded-lg px-3 py-2 text-xs text-white"
+              <div className="sm:col-span-3">
+                <ChileLocationPicker
+                  region={editRegion}
+                  comuna={editComuna}
+                  onChange={({ region: nextReg, comuna: nextCom }) => {
+                    setEditRegion(nextReg);
+                    setEditComuna(nextCom);
+                  }}
+                  showTouringOption
+                  isTouring={editIsTouring}
+                  touringUntil={editTouringUntil}
+                  onTouringChange={({ isTouring: nextT, touringUntil: nextUntil }) => {
+                    setEditIsTouring(nextT);
+                    setEditTouringUntil(nextUntil);
+                  }}
+                  compact
                 />
               </div>
               <div>

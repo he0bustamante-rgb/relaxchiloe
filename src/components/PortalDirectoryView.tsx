@@ -28,15 +28,22 @@ import {
 } from '../constants/catalogConfig';
 import { isAvailableTodayActive } from '../utils/chileValidation';
 import {
+  ALL_CHILE_CITIES,
+  CHILE_16_REGIONS,
   CHILOE_COMMUNE_ROUTES,
   CITIES_SEO_CONFIG,
+  findCityBySlugInChile,
+  findRegionByAny,
   getCategoryPath,
   getCityByComunaValue,
   getCityBySlug,
   getCommuneByComunaValue,
   getCommuneBySlug,
   isPlainLeftClick,
+  matchesCityFilter,
   matchesCityListing,
+  matchesRegionFilter,
+  normalizeChileSearch,
 } from '../utils/seoRoutes';
 import { ListingCard } from './ListingCard';
 import { RelaxChileSectionsMenu } from './RelaxChileSectionsMenu';
@@ -52,9 +59,11 @@ interface PortalDirectoryViewProps {
   setSelectedRegion: (reg: string) => void;
   routeComunaSlug?: string | null;
   routeCitySlug?: string | null;
+  routeRegionSlug?: string | null;
   routeCategory?: CategoryType | null;
   onNavigateCommune?: (slug: string | null) => void;
   onNavigateCity?: (slug: string | null) => void;
+  onNavigateRegion?: (regionSlug: string | null) => void;
   onNavigateCategory?: (cat: CategoryType | null) => void;
   onNavigateMotelsCity?: (slug: string | null) => void;
   onSelectListing: (listing: Listing) => void;
@@ -77,9 +86,11 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
   setSelectedRegion,
   routeComunaSlug = null,
   routeCitySlug = null,
+  routeRegionSlug = null,
   routeCategory = null,
   onNavigateCommune,
   onNavigateCity,
+  onNavigateRegion,
   onNavigateCategory,
   onNavigateMotelsCity,
   onSelectListing,
@@ -119,6 +130,17 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
   const [isGeneralReportOpen, setIsGeneralReportOpen] = useState(false);
 
   const activeCity = useMemo(() => getCityBySlug(routeCitySlug), [routeCitySlug]);
+  const activeGenericCity = useMemo(
+    () => (!activeCity && routeCitySlug ? findCityBySlugInChile(routeCitySlug) : null),
+    [activeCity, routeCitySlug]
+  );
+  const activeRegionEntry = useMemo(() => {
+    if (routeRegionSlug) return findRegionByAny(routeRegionSlug);
+    if (selectedRegion !== 'all' && selectedRegion !== 'chiloe') {
+      return findRegionByAny(selectedRegion);
+    }
+    return null;
+  }, [routeRegionSlug, selectedRegion]);
   const hasLiveProfiles = listings.length > 0;
 
   // Escape dismissal for LegalModal
@@ -152,12 +174,51 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
   ]);
 
   const availableComunas = useMemo(() => {
+    if (selectedRegion === 'chiloe') {
+      return CHILOE_COMMUNE_ROUTES.map((c) => c.regionComuna);
+    }
     if (selectedRegion === 'all') {
       return Array.from(new Set(CHILE_REGIONS.flatMap((r) => r.comunas)));
+    }
+    const regionEntry = findRegionByAny(selectedRegion);
+    if (regionEntry) {
+      return regionEntry.cities.map((c) => c.name);
     }
     const regionObj = CHILE_REGIONS.find((r) => r.id === selectedRegion);
     return regionObj ? regionObj.comunas : [];
   }, [selectedRegion]);
+
+  const quickCitySuggestions = useMemo(() => {
+    const norm = normalizeChileSearch(searchQuery);
+    if (norm.length < 2) return [];
+    return ALL_CHILE_CITIES.filter((c) => {
+      const nameNorm = normalizeChileSearch(c.name);
+      const slugNorm = normalizeChileSearch(c.slug);
+      return nameNorm.includes(norm) || slugNorm.includes(norm);
+    }).slice(0, 5);
+  }, [searchQuery]);
+
+  const regionCounts = useMemo(() => {
+    const counts: Record<string, number> = {
+      chiloe: listings.filter((l) => matchesRegionFilter(l, 'chiloe')).length,
+    };
+    CHILE_16_REGIONS.forEach((reg) => {
+      counts[reg.slug] = listings.filter((l) => matchesRegionFilter(l, reg.slug)).length;
+    });
+    return counts;
+  }, [listings]);
+
+  const activeZonesForMobile = useMemo(() => {
+    const zones: Array<{ value: string; label: string; count: number }> = [];
+    if (regionCounts.chiloe > 0) {
+      zones.push({ value: 'chiloe', label: 'Archipiélago de Chiloé', count: regionCounts.chiloe });
+    }
+    CHILE_16_REGIONS.forEach((reg) => {
+      const count = regionCounts[reg.slug] || 0;
+      if (count > 0) zones.push({ value: reg.slug, label: reg.shortName, count });
+    });
+    return zones.sort((a, b) => b.count - a.count);
+  }, [regionCounts]);
 
   const currentSectionData = useMemo(() => {
     return EXACT_RELAX_SECTIONS.find((s) => s.id === selectedCategory) || EXACT_RELAX_SECTIONS[0];
@@ -173,47 +234,64 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
     [listings]
   );
 
-  // Sync URL route params (/chiloe/:comunaSlug, /:citySlug & /categoria/:slug) with local filter state
+  // Sync URL route params (/chiloe/:comunaSlug, /:citySlug, /region/:regionSlug & /categoria/:slug) with local filter state
   useEffect(() => {
     const commune = getCommuneBySlug(routeComunaSlug);
     const city = getCityBySlug(routeCitySlug);
+    const genericCity = !city && routeCitySlug ? findCityBySlugInChile(routeCitySlug) : null;
     if (commune) {
       setSelectedRegion('chiloe');
       setSelectedComuna(commune.regionComuna);
       setSelectedCategory('todas');
       setActiveView('discover');
     } else if (city) {
-      setSelectedRegion(city.regionId);
+      setSelectedRegion(city.regionSlug || city.regionId);
       setSelectedComuna('all');
       setSelectedCategory('todas');
       setActiveView('discover');
       setOpenFaqIndex(0);
+    } else if (genericCity) {
+      setSelectedRegion(genericCity.regionSlug);
+      setSelectedComuna('all');
+      setSelectedCategory('todas');
+      setActiveView('discover');
+    } else if (routeRegionSlug) {
+      setSelectedRegion(routeRegionSlug);
+      setSelectedComuna('all');
+      setSelectedCategory('todas');
+      setActiveView('discover');
     } else if (!routeCategory) {
       setSelectedComuna('all');
     }
-  }, [routeComunaSlug, routeCitySlug, routeCategory, setSelectedRegion]);
+  }, [routeComunaSlug, routeCitySlug, routeRegionSlug, routeCategory, setSelectedRegion]);
 
   useEffect(() => {
     if (routeCategory && routeCategory !== 'todos') {
       setSelectedCategory(routeCategory);
       setActiveView('section');
-    } else if (!routeComunaSlug && !routeCitySlug) {
+    } else if (!routeComunaSlug && !routeCitySlug && !routeRegionSlug) {
       setSelectedCategory('todas');
       setActiveView('discover');
     }
-  }, [routeCategory, routeComunaSlug, routeCitySlug]);
+  }, [routeCategory, routeComunaSlug, routeCitySlug, routeRegionSlug]);
 
   const activeCommuneRoute = useMemo(() => {
-    if (activeCity) return null;
+    if (activeCity || activeGenericCity) return null;
     return getCommuneBySlug(routeComunaSlug) || getCommuneByComunaValue(selectedComuna);
-  }, [activeCity, routeComunaSlug, selectedComuna]);
+  }, [activeCity, activeGenericCity, routeComunaSlug, selectedComuna]);
 
   const chiloeCommuneCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     CHILOE_COMMUNE_ROUTES.forEach((c) => {
-      counts[c.label] = listings.filter((item) =>
-        item.comuna.toLowerCase().includes(c.match)
-      ).length;
+      counts[c.label] = listings.filter((item) => matchesCityFilter(item, c.slug)).length;
+    });
+    return counts;
+  }, [listings]);
+
+  const majorCityCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    CITIES_SEO_CONFIG.forEach((city) => {
+      counts[city.slug] = listings.filter((item) => matchesCityListing(item, city)).length;
     });
     return counts;
   }, [listings]);
@@ -251,15 +329,13 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
       }
       if (activeCity) {
         if (!matchesCityListing(item, activeCity)) return false;
-      } else if (selectedRegion !== 'all' && item.region !== selectedRegion) {
-        return false;
+      } else if (activeGenericCity) {
+        if (!matchesCityFilter(item, activeGenericCity.slug)) return false;
+      } else if (selectedRegion !== 'all') {
+        if (!matchesRegionFilter(item, selectedRegion)) return false;
       }
       if (selectedComuna !== 'all') {
-        const target = selectedComuna.toLowerCase();
-        const itemComuna = item.comuna.toLowerCase();
-        if (itemComuna !== target && !itemComuna.includes(target.split(' ')[0])) {
-          return false;
-        }
+        if (!matchesCityFilter(item, selectedComuna)) return false;
       }
       if (modalityFilter === 'place' && !item.includesPlace) return false;
       if (modalityFilter === 'delivery' && !item.doesHomeDelivery) return false;
@@ -282,13 +358,21 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
       }
       if (onlyFavorites && !favorites.includes(item.id)) return false;
       if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const matchesName = item.name.toLowerCase().includes(q);
-        const matchesTitle = item.title.toLowerCase().includes(q);
-        const matchesComuna = item.comuna.toLowerCase().includes(q);
-        const matchesServices = item.services.some((s) => s.toLowerCase().includes(q));
-        const matchesTags = (item.tags || []).some((t) => t.toLowerCase().includes(q));
-        if (!matchesName && !matchesTitle && !matchesComuna && !matchesServices && !matchesTags) {
+        const q = normalizeChileSearch(searchQuery);
+        const matchesName = normalizeChileSearch(item.name).includes(q);
+        const matchesTitle = normalizeChileSearch(item.title).includes(q);
+        const matchesComuna = normalizeChileSearch(item.comuna).includes(q);
+        const matchesRegion = normalizeChileSearch(item.region).includes(q);
+        const matchesServices = item.services.some((s) => normalizeChileSearch(s).includes(q));
+        const matchesTags = (item.tags || []).some((t) => normalizeChileSearch(t).includes(q));
+        if (
+          !matchesName &&
+          !matchesTitle &&
+          !matchesComuna &&
+          !matchesRegion &&
+          !matchesServices &&
+          !matchesTags
+        ) {
           return false;
         }
       }
@@ -317,6 +401,7 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
   }, [
     listings,
     activeCity,
+    activeGenericCity,
     selectedCategory,
     selectedRegion,
     selectedComuna,
@@ -339,6 +424,64 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
     [visibleListings, visibleCount]
   );
 
+  // Smart Zero-Empty Fallback pools: nearby active profiles in the same region + nationwide remote creators
+  const fallbackRegionInfo = useMemo(() => {
+    if (activeCity) {
+      return {
+        slug: activeCity.regionSlug || activeCity.regionId,
+        label: activeCity.region,
+        placeLabel: activeCity.name,
+      };
+    }
+    if (activeGenericCity) {
+      return {
+        slug: activeGenericCity.regionSlug,
+        label: activeGenericCity.regionName,
+        placeLabel: activeGenericCity.name,
+      };
+    }
+    if (activeCommuneRoute) {
+      return {
+        slug: 'los-lagos',
+        label: 'Región de Los Lagos y Chiloé',
+        placeLabel: `${activeCommuneRoute.label}, Chiloé`,
+      };
+    }
+    if (activeRegionEntry) {
+      return {
+        slug: activeRegionEntry.slug,
+        label: activeRegionEntry.name,
+        placeLabel: activeRegionEntry.shortName,
+      };
+    }
+    if (selectedRegion === 'chiloe') {
+      return {
+        slug: 'los-lagos',
+        label: 'Región de Los Lagos',
+        placeLabel: 'Chiloé',
+      };
+    }
+    return { slug: null, label: 'Chile', placeLabel: 'esta zona' };
+  }, [activeCity, activeGenericCity, activeCommuneRoute, activeRegionEntry, selectedRegion]);
+
+  const fallbackNearbyRegionListings = useMemo(() => {
+    if (!fallbackRegionInfo.slug || visibleListings.length > 0) return [];
+    return listings
+      .filter((item) => matchesRegionFilter(item, fallbackRegionInfo.slug as string))
+      .slice(0, 5);
+  }, [listings, fallbackRegionInfo.slug, visibleListings.length]);
+
+  const fallbackRemoteCreatorsListings = useMemo(() => {
+    if (visibleListings.length > 0) return [];
+    const remoteCats = new Set<CategoryType>([
+      'videollamadas',
+      'creadoras_contenido',
+      'venta_packs',
+      'fono_erotico',
+    ]);
+    return listings.filter((item) => remoteCats.has(item.category)).slice(0, 5);
+  }, [listings, visibleListings.length]);
+
   const handleSelectSectionFromGallery = (sectionId: CategoryType) => {
     setSelectedCategory(sectionId);
     setActiveView('section');
@@ -350,16 +493,16 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
   };
 
   const handleQuickCommuneToggle = (communeSlug: string, communeLabel: string) => {
-    const isSame = selectedComuna.toLowerCase().startsWith(communeLabel.toLowerCase());
+    const isSame =
+      routeComunaSlug === communeSlug ||
+      normalizeChileSearch(selectedComuna).startsWith(normalizeChileSearch(communeLabel));
     if (isSame) {
       setSelectedComuna('all');
       onNavigateCommune?.(null);
     } else {
       setSelectedRegion('chiloe');
-      const exactMatch = CHILE_REGIONS[0].comunas.find((c) =>
-        c.toLowerCase().startsWith(communeLabel.toLowerCase())
-      );
-      setSelectedComuna(exactMatch || communeLabel);
+      const matchedRoute = CHILOE_COMMUNE_ROUTES.find((c) => c.slug === communeSlug);
+      setSelectedComuna(matchedRoute?.regionComuna || communeLabel);
       setSelectedCategory('todas');
       setActiveView('discover');
       onNavigateCommune?.(communeSlug);
@@ -384,6 +527,7 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
     setActiveView('discover');
     onNavigateCommune?.(null);
     onNavigateCity?.(null);
+    onNavigateRegion?.('all');
     onNavigateCategory?.(null);
   };
 
@@ -419,35 +563,53 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
         </div>
 
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-3">
-          {/* Dynamic Editorial H1 (city-specific on /:citySlug, commune-specific on /chiloe/:slug, category-specific on /categoria/:slug) */}
+          {/* Dynamic Editorial H1 (national Todo Chile default + city/region/commune/category) */}
           <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
             <div>
               <h1 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#F5F1EB] leading-tight text-balance">
                 {activeCity
                   ? activeCity.h1
+                  : activeGenericCity
+                  ? `Avisos Verificados en ${activeGenericCity.name}, ${activeGenericCity.regionShortName}`
                   : activeCommuneRoute
                   ? `Avisos Verificados en ${activeCommuneRoute.label}, Chiloé`
+                  : routeRegionSlug && activeRegionEntry
+                  ? `Avisos Verificados en ${activeRegionEntry.name}`
                   : activeView === 'section' && selectedCategory !== 'todas'
-                  ? `${currentSectionData.title} en Chiloé`
-                  : 'Discreción y encuentros reales en Chiloé'}
+                  ? `${currentSectionData.title} en Todo Chile`
+                  : 'Discreción y encuentros reales en Todo Chile'}
               </h1>
               {activeCity ? (
                 <p className="text-xs text-[#D6CFC6] mt-0.5 line-clamp-1">
                   {activeCity.region} · {activeCity.comunasRelacionadas.slice(0, 4).join(', ')}
                 </p>
+              ) : activeGenericCity ? (
+                <p className="text-xs text-[#D6CFC6] mt-0.5 line-clamp-1">
+                  {activeGenericCity.regionName} · Verificación E-KYC, privacidad y contacto directo
+                </p>
               ) : activeCommuneRoute ? (
                 <p className="text-xs text-[#D6CFC6] mt-0.5 line-clamp-1">
                   {activeCommuneRoute.summary}
                 </p>
-              ) : null}
+              ) : (
+                <p className="text-[11px] sm:text-xs text-[#A69F96] mt-0.5 line-clamp-1">
+                  16 Regiones de Chile · Sin exclusividad · Borrado EXIF/GPS automático · Baja ARCOP en 1 clic
+                </p>
+              )}
             </div>
             <p className="text-[11px] sm:text-xs text-[#A69F96] whitespace-nowrap shrink-0">
               <span>
                 {activeCity
                   ? `${activeCity.name} · ${activeCity.region} · +18`
+                  : activeGenericCity
+                  ? `${activeGenericCity.name} · ${activeGenericCity.regionShortName} · +18`
                   : activeCommuneRoute
                   ? `${activeCommuneRoute.label} · Chiloé · +18`
-                  : 'Chiloé · Los Lagos · +18'}
+                  : activeRegionEntry
+                  ? `${activeRegionEntry.shortName} · +18`
+                  : selectedRegion === 'chiloe'
+                  ? 'Chiloé · Los Lagos · +18'
+                  : 'RelaxChiloé · Todo Chile · +18'}
               </span>
               {hasLiveProfiles && (
                 <>
@@ -455,77 +617,181 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
                     ·
                   </span>
                   <span className="font-mono tabular-nums text-[#E5C668]">
-                    {activeCity ? visibleListings.length : listings.length} activas
+                    {activeCity || activeGenericCity || activeCommuneRoute || selectedRegion !== 'all'
+                      ? visibleListings.length
+                      : listings.length}{' '}
+                    activas
                   </span>
                 </>
               )}
             </p>
           </div>
 
-          {/* Integrated Sleek Control Bar: Search + Comuna + Quick Motels Access */}
-          <div className="bg-[#131115]/92 backdrop-blur-xl border border-white/[0.1] rounded-xl p-1.5 shadow-xl flex flex-col sm:flex-row items-stretch gap-1.5">
-            <div className="flex-1 relative flex items-center">
-              <Search className="w-4 h-4 text-[#A69F96] absolute left-3 pointer-events-none" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={
-                  activeCity
-                    ? `Buscar en ${activeCity.name} por nombre, masaje o sector...`
-                    : 'Buscar nombre, masaje, creadora o comuna...'
-                }
-                className="w-full bg-[#09080A]/85 border border-white/[0.08] rounded-lg pl-9 pr-3 py-2 text-xs sm:text-sm text-[#F5F1EB] placeholder-[#A69F96] focus:outline-none focus:border-[#D4AF37]"
-              />
-            </div>
-
-            <div className="flex items-stretch gap-1.5">
-              <select
-                value={selectedComuna}
-                onChange={(e) => {
-                  const nextVal = e.target.value;
-                  setSelectedComuna(nextVal);
-                  const matchedCommune = getCommuneByComunaValue(nextVal);
-                  const matchedCity = matchedCommune ? null : getCityByComunaValue(nextVal);
-                  if (matchedCommune) {
-                    onNavigateCommune?.(matchedCommune.slug);
-                  } else if (matchedCity && (!activeCity || activeCity.slug !== matchedCity.slug)) {
-                    onNavigateCity?.(matchedCity.slug);
-                  } else if (nextVal === 'all' && !activeCity) {
-                    onNavigateCommune?.(null);
+          {/* Integrated Sleek Control Bar: Search (accent-insensitive) + Mobile 16-Region + Comuna + Quick Motels */}
+          <div className="bg-[#131115]/92 backdrop-blur-xl border border-white/[0.1] rounded-xl p-1.5 shadow-xl space-y-1.5">
+            <div className="flex flex-col sm:flex-row items-stretch gap-1.5">
+              <div className="flex-1 relative flex items-center">
+                <Search className="w-4 h-4 text-[#A69F96] absolute left-3 pointer-events-none" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={
+                    activeCity
+                      ? `Buscar en ${activeCity.name} por nombre, masaje o sector...`
+                      : activeGenericCity
+                      ? `Buscar en ${activeGenericCity.name}...`
+                      : 'Buscar ciudad (ej: vina, quellon, santiago), masaje o nombre...'
                   }
-                }}
-                aria-label="Seleccionar comuna"
-                className="flex-1 sm:w-44 bg-[#09080A]/85 border border-white/[0.08] rounded-lg px-3 py-2 text-xs text-[#F5F1EB] focus:outline-none focus:border-[#D4AF37] cursor-pointer"
-              >
-                <option value="all">
-                  {activeCity ? `Todo ${activeCity.name}` : 'Todas las comunas'}
-                </option>
-                {availableComunas.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+                  className="w-full bg-[#09080A]/85 border border-white/[0.08] rounded-lg pl-9 pr-3 py-2 text-xs sm:text-sm text-[#F5F1EB] placeholder-[#A69F96] focus:outline-none focus:border-[#D4AF37]"
+                />
+              </div>
 
-              <a
-                href={activeCity ? `/moteles/${activeCity.slug}` : '/moteles'}
-                onClick={(e) => {
-                  if (isPlainLeftClick(e)) {
-                    e.preventDefault();
-                    if (activeCity && onNavigateMotelsCity) {
-                      onNavigateMotelsCity(activeCity.slug);
+              <div className="flex flex-wrap sm:flex-nowrap items-stretch gap-1.5">
+                {/* Mobile/Tablet 16-Region Selector (Desktop already has Navbar selector) */}
+                <select
+                  value={selectedRegion}
+                  onChange={(e) => {
+                    const nextReg = e.target.value;
+                    if (onNavigateRegion) {
+                      onNavigateRegion(nextReg);
                     } else {
-                      onOpenMotels();
+                      setSelectedRegion(nextReg);
                     }
-                  }
-                }}
-                className="px-3.5 py-2 rounded-lg bg-[#1A171D] hover:bg-[#D4AF37]/15 border border-[#D4AF37]/35 text-[#E5C668] text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-              >
-                <Bed className="w-3.5 h-3.5 text-[#D4AF37]" />
-                <span>{activeCity ? `Moteles ${activeCity.name}` : 'Moteles'}</span>
-              </a>
+                  }}
+                  aria-label="Seleccionar región de Chile"
+                  className="lg:hidden flex-1 min-w-[140px] bg-[#09080A]/85 border border-white/[0.08] rounded-lg px-2.5 py-2 text-xs text-[#F5F1EB] focus:outline-none focus:border-[#D4AF37] cursor-pointer"
+                >
+                  <option value="all">Todo Chile ({listings.length})</option>
+                  {activeZonesForMobile.length > 0 && (
+                    <optgroup label="Zonas con perfiles activos">
+                      {activeZonesForMobile.map((z) => (
+                        <option key={`mob-act-${z.value}`} value={z.value}>
+                          ★ {z.label} ({z.count})
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  <optgroup label="Chiloé">
+                    <option value="chiloe">Chiloé (10 comunas)</option>
+                  </optgroup>
+                  <optgroup label="Las 16 Regiones de Chile">
+                    {CHILE_16_REGIONS.map((r) => (
+                      <option key={r.slug} value={r.slug}>
+                        {r.shortName}
+                        {r.slug === 'los-lagos' ? ' (incl. Chiloé)' : ''}
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
+
+                <select
+                  value={selectedComuna}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setSelectedComuna(nextVal);
+                    if (nextVal === 'all') {
+                      if (routeComunaSlug) onNavigateCommune?.(null);
+                      if (routeCitySlug) onNavigateCity?.(null);
+                      return;
+                    }
+                    const matchedCommune = getCommuneByComunaValue(nextVal);
+                    const matchedCity = matchedCommune ? null : getCityByComunaValue(nextVal);
+                    if (matchedCommune) {
+                      onNavigateCommune?.(matchedCommune.slug);
+                    } else if (matchedCity && (!activeCity || activeCity.slug !== matchedCity.slug)) {
+                      onNavigateCity?.(matchedCity.slug);
+                    } else {
+                      const anyCity = ALL_CHILE_CITIES.find(
+                        (c) => normalizeChileSearch(c.name) === normalizeChileSearch(nextVal)
+                      );
+                      if (anyCity && !anyCity.isChiloe) {
+                        onNavigateCity?.(anyCity.slug);
+                      }
+                    }
+                  }}
+                  aria-label="Seleccionar ciudad o comuna"
+                  className="flex-1 sm:w-48 bg-[#09080A]/85 border border-white/[0.08] rounded-lg px-3 py-2 text-xs text-[#F5F1EB] focus:outline-none focus:border-[#D4AF37] cursor-pointer"
+                >
+                  <option value="all">
+                    {activeCity
+                      ? `Todo ${activeCity.name}`
+                      : activeGenericCity
+                      ? `Todo ${activeGenericCity.name}`
+                      : activeRegionEntry
+                      ? `Toda ${activeRegionEntry.shortName}`
+                      : selectedRegion === 'chiloe'
+                      ? 'Todo Chiloé (10 comunas)'
+                      : 'Todas las comunas'}
+                  </option>
+                  {selectedRegion === 'all' ? (
+                    CHILE_16_REGIONS.map((reg) => (
+                      <optgroup key={reg.slug} label={reg.shortName}>
+                        {reg.cities.map((c) => (
+                          <option key={`${reg.slug}-${c.slug}`} value={c.name}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))
+                  ) : (
+                    availableComunas.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))
+                  )}
+                </select>
+
+                <a
+                  href={activeCity ? `/moteles/${activeCity.slug}` : '/moteles'}
+                  onClick={(e) => {
+                    if (isPlainLeftClick(e)) {
+                      e.preventDefault();
+                      if (activeCity && onNavigateMotelsCity) {
+                        onNavigateMotelsCity(activeCity.slug);
+                      } else {
+                        onOpenMotels();
+                      }
+                    }
+                  }}
+                  className="px-3.5 py-2 rounded-lg bg-[#1A171D] hover:bg-[#D4AF37]/15 border border-[#D4AF37]/35 text-[#E5C668] text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                >
+                  <Bed className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span>{activeCity ? `Moteles ${activeCity.name}` : 'Moteles'}</span>
+                </a>
+              </div>
             </div>
+
+            {/* Instant accent-insensitive city quick-jump strip when searching (e.g. "vina", "quellon", "lemuy") */}
+            {quickCitySuggestions.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 px-1 pt-1 border-t border-white/[0.06] text-[11px]">
+                <span className="text-[#A69F96]">Ir a ciudad:</span>
+                {quickCitySuggestions.map((city) => {
+                  const href = city.isChiloe ? `/chiloe/${city.slug}` : `/${city.slug}`;
+                  return (
+                    <a
+                      key={city.slug}
+                      href={href}
+                      onClick={(e) => {
+                        if (isPlainLeftClick(e)) {
+                          e.preventDefault();
+                          setSearchQuery('');
+                          if (city.isChiloe) {
+                            onNavigateCommune?.(city.slug);
+                          } else {
+                            onNavigateCity?.(city.slug);
+                          }
+                        }
+                      }}
+                      className="px-2 py-0.5 rounded bg-[#09080A] border border-[#D4AF37]/35 text-[#E5C668] hover:bg-[#D4AF37]/15 transition-colors"
+                    >
+                      {city.name} · {city.regionShortName}
+                    </a>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       </section>
@@ -557,17 +823,22 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
       />
 
       {/* ===================================================================== */}
-      {/* CHILOÉ 9-COMMUNE QUICK GEOGRAPHIC BAR WITH CRAWLABLE SEO LINKS        */}
+      {/* CHILOÉ 10-COMMUNE + MAJOR NATIONAL CITIES QUICK GEOGRAPHIC BARS       */}
       {/* ===================================================================== */}
-      <nav aria-label="Comunas de Chiloé" className="border-b border-white/[0.06] bg-[#0D0B0F]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex items-center gap-1.5 overflow-x-auto scrollbar-none">
+      <nav
+        aria-label="Comunas de Chiloé"
+        className="border-b border-white/[0.06] bg-[#0D0B0F]"
+      >
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex items-center gap-1.5 overflow-x-auto scrollbar-none">
           <span className="inline-flex items-center gap-1 text-[11px] uppercase tracking-[0.14em] text-[#D4AF37] font-semibold shrink-0 pr-2 border-r border-white/[0.08]">
             <MapPin className="w-3.5 h-3.5" />
             <span>Chiloé</span>
           </span>
           {CHILOE_COMMUNE_ROUTES.map((c) => {
             const count = chiloeCommuneCounts[c.label] || 0;
-            const isSelected = selectedComuna.toLowerCase().startsWith(c.label.toLowerCase());
+            const isSelected =
+              routeComunaSlug === c.slug ||
+              normalizeChileSearch(selectedComuna).startsWith(normalizeChileSearch(c.label));
             return (
               <a
                 key={c.slug}
@@ -579,7 +850,7 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
                     handleQuickCommuneToggle(c.slug, c.label);
                   }
                 }}
-                className={`px-2.5 py-1.5 rounded-lg text-xs whitespace-nowrap shrink-0 transition-colors cursor-pointer border flex items-center gap-1.5 ${
+                className={`px-2.5 py-1 rounded-lg text-xs whitespace-nowrap shrink-0 transition-colors cursor-pointer border flex items-center gap-1.5 ${
                   isSelected
                     ? 'bg-[#D4AF37]/20 border-[#D4AF37]/60 text-[#E5C668] font-semibold'
                     : 'bg-[#131115] border-white/[0.07] text-[#D6CFC6] hover:border-white/[0.2] hover:text-white'
@@ -587,6 +858,62 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
               >
                 <span>{c.label}</span>
                 <span className="text-[10px] font-mono tabular-nums text-[#A69F96]">{count}</span>
+              </a>
+            );
+          })}
+        </div>
+      </nav>
+
+      <nav
+        aria-label="Principales ciudades de Chile"
+        className="border-b border-white/[0.06] bg-[#0A090C]"
+      >
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex items-center gap-1.5 overflow-x-auto scrollbar-none">
+          <a
+            href="/"
+            aria-current={
+              selectedRegion === 'all' && !activeCity && !activeGenericCity && !activeCommuneRoute
+                ? 'page'
+                : undefined
+            }
+            onClick={(e) => {
+              if (isPlainLeftClick(e)) {
+                e.preventDefault();
+                resetFilters();
+              }
+            }}
+            className={`px-2.5 py-1 rounded-lg text-xs whitespace-nowrap shrink-0 transition-colors cursor-pointer border font-semibold ${
+              selectedRegion === 'all' && !activeCity && !activeGenericCity && !activeCommuneRoute
+                ? 'bg-[#D4AF37] border-[#D4AF37] text-[#09080A]'
+                : 'bg-[#131115] border-[#D4AF37]/30 text-[#E5C668] hover:bg-[#D4AF37]/15'
+            }`}
+          >
+            Todo Chile
+          </a>
+          {CITIES_SEO_CONFIG.map((city) => {
+            const count = majorCityCounts[city.slug] || 0;
+            const isCurrent = activeCity?.slug === city.slug;
+            return (
+              <a
+                key={city.slug}
+                href={`/${city.slug}`}
+                aria-current={isCurrent ? 'page' : undefined}
+                onClick={(e) => {
+                  if (isPlainLeftClick(e)) {
+                    e.preventDefault();
+                    onNavigateCity?.(city.slug);
+                  }
+                }}
+                className={`px-2.5 py-1 rounded-lg text-xs whitespace-nowrap shrink-0 transition-colors cursor-pointer border flex items-center gap-1.5 ${
+                  isCurrent
+                    ? 'bg-[#D4AF37]/20 border-[#D4AF37]/60 text-[#E5C668] font-semibold'
+                    : 'bg-[#131115] border-white/[0.07] text-[#A69F96] hover:border-white/[0.2] hover:text-white'
+                }`}
+              >
+                <span>{city.name}</span>
+                {count > 0 && (
+                  <span className="text-[10px] font-mono tabular-nums text-[#E5C668]">{count}</span>
+                )}
               </a>
             );
           })}
@@ -782,12 +1109,12 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
               {/* 14 Official Collections 3:4 Editorial Photo Mosaic (Above the Fold) */}
               <div className="flex items-baseline justify-between gap-3">
                 <div>
-                  <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#F5F1EB]">
-                    Colecciones Oficiales
-                  </h2>
-                  <p className="text-xs text-[#A69F96] mt-0.5">
-                    14 especialidades verificadas · Castro, Ancud, Quellón y Chile
-                  </p>
+                    <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#F5F1EB]">
+                      Colecciones Oficiales
+                    </h2>
+                    <p className="text-xs text-[#A69F96] mt-0.5">
+                      14 especialidades verificadas · Chiloé y las 16 regiones de Chile
+                    </p>
                 </div>
                 <span className="font-mono text-[11px] text-[#A69F96] tabular-nums shrink-0">
                   01 — 14
@@ -992,20 +1319,21 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
               )}
 
               {visibleListings.length === 0 ? (
-                activeCity ? (
+                <div className="space-y-8">
+                  {/* 1. Smart Publish CTA Card (tailored to active city / region / filter) */}
                   <div className="rounded-2xl border border-[#D4AF37]/30 bg-[#131115] p-6 sm:p-8 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
                     <div className="space-y-2 max-w-2xl">
                       <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#D4AF37]">
-                        Convocatoria Oficial · {activeCity.region}
+                        Convocatoria Oficial · {fallbackRegionInfo.label}
                       </p>
                       <h3 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#F5F1EB]">
-                        Sé de las primeras anunciantes verificadas en {activeCity.name}
+                        ¿Atiendes en {fallbackRegionInfo.placeLabel}? Sé de las primeras anunciantes verificadas
                       </h3>
                       <p className="text-xs sm:text-sm text-[#D6CFC6] leading-relaxed">
-                        Aún no hay perfiles activos con estos filtros en {activeCity.name}. No
-                        publicamos anuncios ficticios: si ofreces atención independiente en{' '}
-                        {activeCity.comunasRelacionadas.slice(0, 3).join(', ')}, publica tu perfil
-                        verificado con E-KYC o explora la guía local de moteles.
+                        Aún no hay perfiles presenciales con estos filtros en{' '}
+                        {fallbackRegionInfo.placeLabel}. No publicamos anuncios ficticios: publica
+                        tu perfil real con verificación E-KYC, borrado automático de metadatos
+                        EXIF/GPS y contacto directo por WhatsApp sin exclusividad.
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -1014,47 +1342,108 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
                         onClick={onOpenPublish}
                         className="px-5 py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#E5C668] text-[#09080A] text-xs font-semibold cursor-pointer"
                       >
-                        Publicar en {activeCity.name}
+                        Publicar en {fallbackRegionInfo.placeLabel}
                       </button>
-                      <a
-                        href={`/moteles/${activeCity.slug}`}
-                        onClick={(e) => {
-                          if (isPlainLeftClick(e)) {
-                            e.preventDefault();
-                            onNavigateMotelsCity?.(activeCity.slug);
-                          }
-                        }}
-                        className="px-4 py-2.5 rounded-xl bg-[#09080A] border border-[#D4AF37]/40 text-[#E5C668] text-xs font-semibold inline-flex items-center gap-1.5"
-                      >
-                        <Bed className="w-3.5 h-3.5" />
-                        <span>Moteles {activeCity.name}</span>
-                      </a>
+                      {activeCity && (
+                        <a
+                          href={`/moteles/${activeCity.slug}`}
+                          onClick={(e) => {
+                            if (isPlainLeftClick(e)) {
+                              e.preventDefault();
+                              onNavigateMotelsCity?.(activeCity.slug);
+                            }
+                          }}
+                          className="px-4 py-2.5 rounded-xl bg-[#09080A] border border-[#D4AF37]/40 text-[#E5C668] text-xs font-semibold inline-flex items-center gap-1.5"
+                        >
+                          <Bed className="w-3.5 h-3.5" />
+                          <span>Moteles {activeCity.name}</span>
+                        </a>
+                      )}
                       <button
                         type="button"
                         onClick={resetFilters}
                         className="px-4 py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-[#D6CFC6] text-xs font-medium cursor-pointer"
                       >
-                        Ver todo Chile
+                        Ver todo Chile ({listings.length})
                       </button>
                     </div>
                   </div>
-                ) : (
-                  <div className="text-center py-12 bg-[#131115] border border-white/[0.08] rounded-2xl p-6 space-y-3">
-                    <h3 className="font-editorial text-2xl font-semibold text-[#F5F1EB]">
-                      Sin resultados para estos filtros
-                    </h3>
-                    <p className="text-xs text-[#A69F96] max-w-md mx-auto">
-                      Prueba ampliando a todas las comunas o restableciendo los filtros activos.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={resetFilters}
-                      className="px-5 py-2 rounded-lg bg-[#D4AF37] hover:bg-[#E5C668] text-[#09080A] text-xs font-semibold cursor-pointer"
-                    >
-                      Restablecer Filtros
-                    </button>
-                  </div>
-                )
+
+                  {/* 2. Nearby Active Profiles in the Same Region */}
+                  {fallbackNearbyRegionListings.length > 0 && (
+                    <div className="space-y-3">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <div>
+                          <p className="text-[11px] uppercase tracking-[0.14em] text-[#D4AF37] font-semibold">
+                            Cerca de ti · {fallbackRegionInfo.label}
+                          </p>
+                          <h4 className="font-editorial text-2xl font-semibold text-[#F5F1EB]">
+                            Perfiles activos cercanos en la misma región
+                          </h4>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedComuna('all');
+                            if (fallbackRegionInfo.slug && onNavigateRegion) {
+                              onNavigateRegion(fallbackRegionInfo.slug);
+                            }
+                          }}
+                          className="text-xs text-[#E5C668] hover:underline cursor-pointer"
+                        >
+                          Ver toda la región
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+                        {fallbackNearbyRegionListings.map((listing) => (
+                          <ListingCard
+                            key={`nearby-${listing.id}`}
+                            listing={listing}
+                            onSelect={onSelectListing}
+                            onWhatsAppClick={onWhatsAppClick}
+                            isFavorite={favorites.includes(listing.id)}
+                            onToggleFavorite={onToggleFavorite}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 3. Nationwide Videollamadas & Creadoras de Contenido */}
+                  {fallbackRemoteCreatorsListings.length > 0 && (
+                    <div className="space-y-3">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <div>
+                          <p className="text-[11px] uppercase tracking-[0.14em] text-[#D4AF37] font-semibold">
+                            Disponibles en Todo Chile
+                          </p>
+                          <h4 className="font-editorial text-2xl font-semibold text-[#F5F1EB]">
+                            Videollamadas & Creadoras de Contenido
+                          </h4>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectSectionFromGallery('videollamadas')}
+                          className="text-xs text-[#E5C668] hover:underline cursor-pointer"
+                        >
+                          Explorar videollamadas
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+                        {fallbackRemoteCreatorsListings.map((listing) => (
+                          <ListingCard
+                            key={`remote-${listing.id}`}
+                            listing={listing}
+                            onSelect={onSelectListing}
+                            onWhatsAppClick={onWhatsAppClick}
+                            isFavorite={favorites.includes(listing.id)}
+                            onToggleFavorite={onToggleFavorite}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
               ) : (
                 <>
                   <div className="grid grid-cols-2 gap-2.5 sm:gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
@@ -1304,82 +1693,107 @@ export const PortalDirectoryView: React.FC<PortalDirectoryViewProps> = ({
             </div>
           </div>
 
-          {/* Discreet SEO Geographic Index: Chiloé Core + Cobertura Nacional 8 Ciudades */}
-          <div className="pb-5 border-b border-white/[0.06] grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <nav
-              aria-label="Directorio local por comunas de Chiloé"
-              className="space-y-2"
-            >
-              <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#D4AF37]/85">
-                Cobertura en el Archipiélago de Chiloé
-              </p>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-[#A69F96]">
-                {CHILOE_COMMUNE_ROUTES.map((c) => (
+          {/* Ordered National SEO Geographic Index: Chiloé (10 Communes) + Major Cities + 16 Regions */}
+          <div className="pb-5 border-b border-white/[0.06] space-y-5">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <nav
+                aria-label="Directorio local por comunas de Chiloé"
+                className="space-y-2"
+              >
+                <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#D4AF37]/85">
+                  Archipiélago de Chiloé (10 Comunas)
+                </p>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-[#A69F96]">
+                  {CHILOE_COMMUNE_ROUTES.map((c) => (
+                    <a
+                      key={c.slug}
+                      href={`/chiloe/${c.slug}`}
+                      onClick={(e) => {
+                        if (isPlainLeftClick(e)) {
+                          e.preventDefault();
+                          handleQuickCommuneToggle(c.slug, c.label);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }
+                      }}
+                      className="hover:text-[#E5C668] transition-colors"
+                    >
+                      Avisos en {c.label}
+                    </a>
+                  ))}
                   <a
-                    key={c.slug}
-                    href={`/chiloe/${c.slug}`}
+                    href="/moteles"
                     onClick={(e) => {
                       if (isPlainLeftClick(e)) {
                         e.preventDefault();
-                        handleQuickCommuneToggle(c.slug, c.label);
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                        onOpenMotels();
                       }
                     }}
-                    className="hover:text-[#E5C668] transition-colors"
+                    className="text-[#D6CFC6] hover:text-[#E5C668] transition-colors"
                   >
-                    Avisos en {c.label}
+                    Guía de Moteles y Cabañas de Chiloé
                   </a>
-                ))}
-                <a
-                  href="/moteles"
-                  onClick={(e) => {
-                    if (isPlainLeftClick(e)) {
-                      e.preventDefault();
-                      onOpenMotels();
-                    }
-                  }}
-                  className="text-[#D6CFC6] hover:text-[#E5C668] transition-colors"
-                >
-                  Guía de Moteles y Cabañas de Chiloé
-                </a>
-              </div>
-            </nav>
+                </div>
+              </nav>
 
-            <nav aria-label="Cobertura en Chile" className="space-y-2">
-              <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#D4AF37]/85">
-                Cobertura en Chile
+              <nav aria-label="Principales ciudades de Chile" className="space-y-2">
+                <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#D4AF37]/85">
+                  Principales Ciudades de Chile
+                </p>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-[#A69F96]">
+                  {CITIES_SEO_CONFIG.map((city) => (
+                    <a
+                      key={city.slug}
+                      href={`/${city.slug}`}
+                      onClick={(e) => {
+                        if (isPlainLeftClick(e)) {
+                          e.preventDefault();
+                          onNavigateCity?.(city.slug);
+                        }
+                      }}
+                      className="hover:text-[#E5C668] transition-colors"
+                    >
+                      Avisos en {city.name}
+                    </a>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#7E7870] pt-1">
+                  {CITIES_SEO_CONFIG.map((city) => (
+                    <a
+                      key={`motels-${city.slug}`}
+                      href={`/moteles/${city.slug}`}
+                      onClick={(e) => {
+                        if (isPlainLeftClick(e)) {
+                          e.preventDefault();
+                          onNavigateMotelsCity?.(city.slug);
+                        }
+                      }}
+                      className="hover:text-[#D6CFC6] transition-colors"
+                    >
+                      Moteles en {city.name}
+                    </a>
+                  ))}
+                </div>
+              </nav>
+            </div>
+
+            <nav aria-label="Las 16 Regiones de Chile" className="space-y-1.5 pt-3 border-t border-white/[0.04]">
+              <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#D4AF37]/75">
+                Cobertura Nacional · Las 16 Regiones de Chile
               </p>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-[#A69F96]">
-                {CITIES_SEO_CONFIG.map((city) => (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#7E7870]">
+                {CHILE_16_REGIONS.map((reg) => (
                   <a
-                    key={city.slug}
-                    href={`/${city.slug}`}
+                    key={reg.slug}
+                    href={`/region/${reg.slug}`}
                     onClick={(e) => {
                       if (isPlainLeftClick(e)) {
                         e.preventDefault();
-                        onNavigateCity?.(city.slug);
+                        onNavigateRegion?.(reg.slug);
                       }
                     }}
                     className="hover:text-[#E5C668] transition-colors"
                   >
-                    Avisos en {city.name}
-                  </a>
-                ))}
-              </div>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#7E7870] pt-1">
-                {CITIES_SEO_CONFIG.map((city) => (
-                  <a
-                    key={`motels-${city.slug}`}
-                    href={`/moteles/${city.slug}`}
-                    onClick={(e) => {
-                      if (isPlainLeftClick(e)) {
-                        e.preventDefault();
-                        onNavigateMotelsCity?.(city.slug);
-                      }
-                    }}
-                    className="hover:text-[#D6CFC6] transition-colors"
-                  >
-                    Moteles en {city.name}
+                    {reg.shortName}
                   </a>
                 ))}
               </div>

@@ -51,7 +51,7 @@ import { ArchitectureView } from './ArchitectureView';
 import { BusinessCalculatorView } from './BusinessCalculatorView';
 import { AdminSiteMediaManager } from './AdminSiteMediaManager';
 import { AdminDirectPublishModule } from './AdminDirectPublishModule';
-import { CHILE_REGIONS } from '../constants/catalogConfig';
+import { ChileLocationPicker } from './ChileLocationPicker';
 import { useAuth } from '../contexts/AuthContext';
 import { validateChileanRut } from '../utils/chileValidation';
 import { processImageForUpload, uploadBlobWithFallback } from '../utils/imageCompression';
@@ -190,7 +190,8 @@ export const ExternalAdminPortal: React.FC<ExternalAdminPortalProps> = ({ onExit
 
   // Motel creation form state
   const [motelName, setMotelName] = useState('');
-  const [motelComuna, setMotelComuna] = useState('Castro');
+  const [motelRegion, setMotelRegion] = useState('Región de Los Lagos');
+  const [motelComuna, setMotelComuna] = useState('Castro (Chiloé)');
   const [motelAddress, setMotelAddress] = useState('');
   const [motelPhone, setMotelPhone] = useState('+56 9 ');
   const [motelWebsite, setMotelWebsite] = useState('');
@@ -1854,7 +1855,7 @@ export const ExternalAdminPortal: React.FC<ExternalAdminPortalProps> = ({ onExit
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-3">
                 <div>
                   <label className="block text-[#D6CFC6] mb-1">Nombre del Recinto *</label>
                   <input
@@ -1866,23 +1867,15 @@ export const ExternalAdminPortal: React.FC<ExternalAdminPortalProps> = ({ onExit
                     className="w-full bg-[#09080A] border border-white/10 rounded-lg px-3 py-2 text-white"
                   />
                 </div>
-                <div>
-                  <label className="block text-[#D6CFC6] mb-1">Ciudad / Comuna *</label>
-                  <input
-                    type="text"
-                    required
-                    list="admin-motel-comunas"
-                    value={motelComuna}
-                    onChange={(e) => setMotelComuna(e.target.value)}
-                    placeholder="Ej: Castro, Puerto Montt, Punta Arenas..."
-                    className="w-full bg-[#09080A] border border-white/10 rounded-lg px-3 py-2 text-white"
-                  />
-                  <datalist id="admin-motel-comunas">
-                    {CHILE_REGIONS.flatMap((reg) => reg.comunas).map((comunaName) => (
-                      <option key={comunaName} value={comunaName} />
-                    ))}
-                  </datalist>
-                </div>
+                <ChileLocationPicker
+                  region={motelRegion}
+                  comuna={motelComuna}
+                  onChange={({ region: nextReg, comuna: nextCom }) => {
+                    setMotelRegion(nextReg);
+                    setMotelComuna(nextCom);
+                  }}
+                  compact
+                />
               </div>
 
               <div>

@@ -12,9 +12,16 @@ export interface CitySeoConfig {
     | 'punta-arenas'
     | 'concepcion'
     | 'vina-del-mar'
-    | 'antofagasta';
+    | 'antofagasta'
+    | 'santiago'
+    | 'valparaiso'
+    | 'temuco'
+    | 'valdivia'
+    | 'la-serena'
+    | 'iquique';
   name: string;
   regionId: string;
+  regionSlug?: string;
   region: string;
   comunasRelacionadas: string[];
   matchTerms: string[];
@@ -38,7 +45,7 @@ export declare function findCityByRegionOrComuna(
   comuna?: string | null
 ): CitySeoConfig | null;
 export declare function matchesCityListing(
-  listing: { comuna?: string; region?: string } | null | undefined,
+  listing: { comuna?: string; region?: string; regionSlug?: string; citySlug?: string } | null | undefined,
   city: CitySeoConfig | null | undefined
 ): boolean;
 export declare function matchesCityMotel(

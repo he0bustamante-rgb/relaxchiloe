@@ -8,15 +8,33 @@ import {
   matchesCityListing,
   matchesCityMotel,
 } from '../../shared/citiesSeoConfig.js';
+import {
+  ALL_CHILE_CITIES,
+  CHILE_16_REGIONS,
+  ChileCityEntry,
+  ChileRegionEntry,
+  findCityBySlugInChile,
+  findRegionByAny,
+  matchesCityFilter,
+  matchesRegionFilter,
+  normalizeChileSearch,
+} from '../../shared/chileLocations.js';
 
 export {
+  ALL_CHILE_CITIES,
+  CHILE_16_REGIONS,
   CITIES_SEO_CONFIG,
   findCityByRegionOrComuna,
   findCityBySlug,
+  findCityBySlugInChile,
+  findRegionByAny,
+  matchesCityFilter,
   matchesCityListing,
   matchesCityMotel,
+  matchesRegionFilter,
+  normalizeChileSearch,
 };
-export type { CitySeoConfig };
+export type { ChileCityEntry, ChileRegionEntry, CitySeoConfig };
 
 export const CANONICAL_ORIGIN = 'https://www.relaxxchiloe.cl';
 
@@ -95,11 +113,19 @@ export const CHILOE_COMMUNE_ROUTES: ChiloeCommuneRoute[] = [
   },
   {
     slug: 'puqueldon',
-    label: 'Puqueldón',
+    label: 'Puqueldón / Isla Lemuy',
     match: 'puqueldón',
-    regionComuna: 'Puqueldón',
+    regionComuna: 'Puqueldón / Isla Lemuy (Chiloé)',
     summary:
       'Avisos verificados en Puqueldón e Isla Lemuy, Chiloé: plataforma editorial segura con verificación E-KYC obligatoria.',
+  },
+  {
+    slug: 'queilen',
+    label: 'Queilen',
+    match: 'queilen',
+    regionComuna: 'Queilen (Chiloé)',
+    summary:
+      'Avisos verificados en Queilen, costa suroriental de Chiloé: discreción absoluta, verificación E-KYC y contacto directo por WhatsApp.',
   },
 ];
 
@@ -148,7 +174,8 @@ export function getCategoryIdFromSlug(slug: string | null | undefined): Category
 export function getCommuneBySlug(slug: string | null | undefined): ChiloeCommuneRoute | null {
   if (!slug) return null;
   const normalized = slug.trim().toLowerCase();
-  return CHILOE_COMMUNE_ROUTES.find((c) => c.slug === normalized) || null;
+  const effective = normalized === 'quinchao' ? 'achao' : normalized;
+  return CHILOE_COMMUNE_ROUTES.find((c) => c.slug === effective) || null;
 }
 
 export function getCommuneByComunaValue(comunaValue: string | null | undefined): ChiloeCommuneRoute | null {
@@ -187,13 +214,29 @@ export function getCityBySlug(slug: string | null | undefined): CitySeoConfig | 
 export function getCitySlugFromPathname(pathname: string): string | null {
   const match = pathname.toLowerCase().match(/^\/([a-z0-9-]+)\/?$/);
   if (!match) return null;
-  return findCityBySlug(match[1]) ? match[1] : null;
+  const slug = match[1];
+  if (['moteles', 'foro', 'relatos', 'admin', 'admin-portal', 'categoria', 'chiloe', 'region', 'perfil'].includes(slug)) {
+    return null;
+  }
+  const coreCity = findCityBySlug(slug);
+  if (coreCity) return coreCity.slug;
+  const anyChileCity = findCityBySlugInChile(slug);
+  if (anyChileCity && !anyChileCity.isChiloe) return anyChileCity.slug;
+  return null;
+}
+
+export function getRegionSlugFromPathname(pathname: string): string | null {
+  const match = pathname.toLowerCase().match(/^\/region\/([a-z0-9-]+)\/?$/);
+  if (!match) return null;
+  const found = findRegionByAny(match[1]);
+  return found ? found.slug : null;
 }
 
 export function getMotelCitySlugFromPathname(pathname: string): string | null {
   const match = pathname.toLowerCase().match(/^\/moteles\/([a-z0-9-]+)\/?$/);
   if (!match) return null;
-  return findCityBySlug(match[1]) ? match[1] : null;
+  const found = findCityBySlug(match[1]);
+  return found ? found.slug : null;
 }
 
 export function getCityByComunaValue(comunaValue: string | null | undefined): CitySeoConfig | null {

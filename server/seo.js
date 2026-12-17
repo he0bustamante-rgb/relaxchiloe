@@ -6,6 +6,14 @@ import {
   matchesCityListing,
   matchesCityMotel,
 } from '../shared/citiesSeoConfig.js';
+import {
+  ALL_CHILE_CITIES,
+  CHILE_16_REGIONS,
+  findCityBySlugInChile,
+  findRegionByAny,
+  matchesCityFilter,
+  matchesRegionFilter,
+} from '../shared/chileLocations.js';
 
 export const CANONICAL_ORIGIN = (
   process.env.SITE_URL || 'https://www.relaxxchiloe.cl'
@@ -72,10 +80,17 @@ export const CHILOE_COMMUNES_SEO = [
   },
   {
     slug: 'puqueldon',
-    name: 'Puqueldón',
+    name: 'Puqueldón / Isla Lemuy',
     match: 'puqueldón',
     summary:
       'Avisos verificados en Puqueldón e Isla Lemuy, Chiloé: plataforma editorial segura para mayores de 18 años con verificación E-KYC.',
+  },
+  {
+    slug: 'queilen',
+    name: 'Queilen',
+    match: 'queilen',
+    summary:
+      'Avisos verificados en Queilen, costa suroriental de Chiloé: discreción absoluta, verificación E-KYC y contacto directo por WhatsApp.',
   },
 ];
 
@@ -266,7 +281,8 @@ function findCategoryBySlug(rawSlug) {
 
 function findCommuneBySlug(rawSlug) {
   const slug = String(rawSlug || '').toLowerCase();
-  return CHILOE_COMMUNES_SEO.find((c) => c.slug === slug);
+  const effective = slug === 'quinchao' ? 'achao' : slug;
+  return CHILOE_COMMUNES_SEO.find((c) => c.slug === effective);
 }
 
 function matchesCategory(listing, categoryId) {
@@ -283,8 +299,11 @@ function matchesCategory(listing, categoryId) {
 }
 
 function matchesCommune(listing, communeEntry) {
+  if (listing.citySlug && listing.citySlug === communeEntry.slug) return true;
   const itemComuna = normalizeText(listing.comuna);
   const targetMatch = normalizeText(communeEntry.match);
+  if (communeEntry.slug === 'puqueldon' && itemComuna.includes('lemuy')) return true;
+  if (communeEntry.slug === 'achao' && itemComuna.includes('quinchao')) return true;
   return itemComuna.includes(targetMatch);
 }
 
@@ -422,7 +441,7 @@ export function handleSitemapXml(_req, res) {
     },
   ];
 
-  // All 9 Chiloé commune landing pages
+  // All 10 Chiloé commune landing pages (always included)
   for (const commune of CHILOE_COMMUNES_SEO) {
     const matching = activeListings.filter(({ listing }) => matchesCommune(listing, commune));
     urls.push({
@@ -433,8 +452,10 @@ export function handleSitemapXml(_req, res) {
     });
   }
 
-  // All 8 strategic Chilean city landing pages + their dedicated /moteles/:citySlug guides
+  // All 14 core national Chilean city landing pages + their dedicated /moteles/:citySlug guides (always included)
+  const coreCitySlugs = new Set();
   for (const city of CITIES_SEO_CONFIG) {
+    coreCitySlugs.add(city.slug);
     const matchingCityListings = activeListings.filter(({ listing }) =>
       matchesCityListing(listing, city)
     );
@@ -452,6 +473,37 @@ export function handleSitemapXml(_req, res) {
       changefreq: 'weekly',
       priority: '0.8',
     });
+  }
+
+  // Progressive SEO: automatically include any of the 16 regions with >= 1 active listing (plus Los Lagos always)
+  for (const region of CHILE_16_REGIONS) {
+    const matchingRegion = activeListings.filter(({ listing }) =>
+      matchesRegionFilter(listing, region.slug)
+    );
+    if (region.slug === 'los-lagos' || matchingRegion.length > 0) {
+      urls.push({
+        loc: `${CANONICAL_ORIGIN}/region/${region.slug}`,
+        lastmod: toIsoDate(matchingRegion[0]?.updatedAt || latestListingMs),
+        changefreq: 'daily',
+        priority: '0.8',
+      });
+    }
+  }
+
+  // Progressive SEO: automatically include any other Chilean city/commune once it has >= 1 active listing
+  const seenExtraCities = new Set();
+  for (const city of ALL_CHILE_CITIES) {
+    if (city.isChiloe || coreCitySlugs.has(city.slug) || seenExtraCities.has(city.slug)) continue;
+    const matching = activeListings.filter(({ listing }) => matchesCityFilter(listing, city.slug));
+    if (matching.length > 0) {
+      seenExtraCities.add(city.slug);
+      urls.push({
+        loc: `${CANONICAL_ORIGIN}/${city.slug}`,
+        lastmod: toIsoDate(matching[0]?.updatedAt || latestListingMs),
+        changefreq: 'daily',
+        priority: '0.8',
+      });
+    }
   }
 
   // All 14 public category pages
@@ -521,10 +573,9 @@ export function resolveSeoRoute(rawPath) {
 
   // 1. Home (/)
   if (cleanPath === '/') {
-    const title =
-      'RelaxChiloé | Avisos Verificados y Acompañantes en Chiloé, Castro, Ancud y Quellón';
+    const title = 'RelaxChiloé | Avisos Verificados y Acompañantes en Todo Chile (+18)';
     const description =
-      'Directorio editorial verificado (+18) en Chiloé: Castro, Ancud, Quellón, Dalcahue, Chonchi, Quemchi, Achao, Curaco de Vélez y Puqueldón. Verificación E-KYC y contacto directo por WhatsApp.';
+      'Portal nacional de avisos verificados para adultos (+18) en todo Chile: Santiago, Viña del Mar, Concepción, Puerto Montt, Osorno, Antofagasta, Punta Arenas, Chiloé y las 16 regiones.';
 
     const websiteSchema = {
       '@context': 'https://schema.org',
@@ -548,12 +599,12 @@ export function resolveSeoRoute(rawPath) {
       logo: `${CANONICAL_ORIGIN}/icon.svg`,
       areaServed: [
         {
-          '@type': 'AdministrativeArea',
-          name: 'Provincia de Chiloé, Región de Los Lagos, Chile',
+          '@type': 'Country',
+          name: 'Chile',
         },
-        ...CITIES_SEO_CONFIG.map((city) => ({
-          '@type': 'City',
-          name: `${city.name}, ${city.region}, Chile`,
+        ...CHILE_16_REGIONS.map((region) => ({
+          '@type': 'AdministrativeArea',
+          name: `${region.name}, Chile`,
         })),
       ],
     };
@@ -562,15 +613,20 @@ export function resolveSeoRoute(rawPath) {
       (c) => `<a href="/categoria/${escapeHtml(c.slug)}">${escapeHtml(c.title)}</a>`
     ).join(' · ');
 
+    const regionsLinks = CHILE_16_REGIONS.map(
+      (r) => `<a href="/region/${escapeHtml(r.slug)}">${escapeHtml(r.shortName)}</a>`
+    ).join(' · ');
+
     const semanticHtml = `
       <main>
-        <h1>RelaxChiloé — Avisos Verificados y Acompañantes en Chiloé, Castro, Ancud y Quellón</h1>
+        <h1>RelaxChiloé — Avisos Verificados y Acompañantes en Todo Chile (+18)</h1>
         <p>${escapeHtml(description)}</p>
-        ${buildCommunesNavHtml()}
         ${buildCitiesNavHtml()}
+        ${buildCommunesNavHtml()}
+        <nav aria-label="16 Regiones de Chile">${regionsLinks}</nav>
         <section>
-          <h2>Perfiles Verificados en Chiloé y Chile</h2>
-          ${buildListingsLinksHtml(activeListings, 20, 'Chiloé')}
+          <h2>Perfiles Verificados en las 16 Regiones de Chile</h2>
+          ${buildListingsLinksHtml(activeListings, 24, 'Todo Chile')}
         </section>
         <section>
           <h2>Colecciones Oficiales</h2>
@@ -588,6 +644,83 @@ export function resolveSeoRoute(rawPath) {
       ogType: 'website',
       ogImage: DEFAULT_OG_IMAGE,
       jsonLdList: [websiteSchema, orgSchema],
+      semanticHtml,
+    };
+  }
+
+  // 1B. Regional Landing Pages (/region/:regionSlug for all 16 official regions of Chile)
+  const regionMatch = lowerPath.match(/^\/region\/([a-z0-9-]+)$/);
+  if (regionMatch) {
+    const region = findRegionByAny(regionMatch[1]);
+    if (!region) {
+      return buildNotFoundSeo(cleanPath, 'Región no encontrada en RelaxChiloé.');
+    }
+    const matching = activeListings.filter(({ listing }) => matchesRegionFilter(listing, region.slug));
+    const canonicalPath = `/region/${region.slug}`;
+    const shouldIndex = region.slug === 'los-lagos' || matching.length > 0;
+    const robots = shouldIndex ? 'index, follow' : 'noindex, follow';
+    const title = `Avisos Verificados en ${region.shortName}, Chile (+18) | RelaxChiloé`;
+    const cityNamesSample = region.cities
+      .slice(0, 5)
+      .map((c) => c.name.replace(/\s*\(Chiloé\)/g, ''))
+      .join(', ');
+    const description = `Directorio verificado (+18) en ${region.name}: ${cityNamesSample}. Control E-KYC, fotos sin metadatos GPS y trato directo por WhatsApp.`;
+
+    const breadcrumbSchema = {
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Inicio', item: `${CANONICAL_ORIGIN}/` },
+        {
+          '@type': 'ListItem',
+          position: 2,
+          name: region.name,
+          item: `${CANONICAL_ORIGIN}${canonicalPath}`,
+        },
+      ],
+    };
+
+    const itemListSchema = {
+      '@context': 'https://schema.org',
+      '@type': 'ItemList',
+      name: `Avisos Verificados en ${region.name}`,
+      numberOfItems: matching.length,
+      itemListElement: matching.slice(0, 20).map(({ listing }, idx) => ({
+        '@type': 'ListItem',
+        position: idx + 1,
+        url: `${CANONICAL_ORIGIN}/perfil/${listing.id}`,
+        name: `${listing.name} en ${listing.comuna}`,
+      })),
+    };
+
+    const regionCitiesNav = region.cities
+      .map((c) => {
+        const href = c.isChiloe ? `/chiloe/${c.slug}` : `/${c.slug}`;
+        return `<a href="${escapeHtml(href)}">${escapeHtml(c.name)}</a>`;
+      })
+      .join(' · ');
+
+    const firstPhoto = matching[0]?.listing?.photos?.[0];
+    const semanticHtml = `
+      <main>
+        <h1>Avisos Verificados en ${escapeHtml(region.name)}</h1>
+        <p>${escapeHtml(description)}</p>
+        <nav aria-label="Ciudades de ${escapeHtml(region.name)}">${regionCitiesNav}</nav>
+        ${buildListingsLinksHtml(matching, 20, region.name)}
+        ${buildCitiesNavHtml()}
+      </main>
+    `.trim();
+
+    return {
+      status: 200,
+      canonicalPath,
+      robots,
+      xRobotsHeader: shouldIndex ? undefined : 'noindex, follow',
+      title,
+      description,
+      ogType: 'website',
+      ogImage: firstPhoto ? toAbsoluteUrl(firstPhoto) : DEFAULT_OG_IMAGE,
+      jsonLdList: [breadcrumbSchema, itemListSchema],
       semanticHtml,
     };
   }
@@ -1087,7 +1220,7 @@ export function resolveSeoRoute(rawPath) {
     };
   }
 
-  // 7. National Strategic City Landing Pages (/:citySlug for the 8 configured cities)
+  // 7. National Strategic City Landing Pages (/:citySlug for the 14 core cities + progressive indexing for all Chilean cities)
   const citySlugMatch = lowerPath.match(/^\/([a-z0-9-]+)$/);
   if (citySlugMatch) {
     const city = findCityBySlug(citySlugMatch[1]);
@@ -1105,7 +1238,7 @@ export function resolveSeoRoute(rawPath) {
             '@type': 'ListItem',
             position: 2,
             name: city.region,
-            item: `${CANONICAL_ORIGIN}${canonicalPath}`,
+            item: `${CANONICAL_ORIGIN}/region/${city.regionId === 'los_lagos' ? 'los-lagos' : city.regionId}`,
           },
           {
             '@type': 'ListItem',
@@ -1184,6 +1317,80 @@ export function resolveSeoRoute(rawPath) {
         ogType: 'website',
         ogImage: firstPhoto ? toAbsoluteUrl(firstPhoto) : DEFAULT_OG_IMAGE,
         jsonLdList: [breadcrumbSchema, itemListSchema, faqSchema],
+        semanticHtml,
+      };
+    }
+
+    // 7B. Progressive SEO for any other valid Chilean commune/city across the 16 regions
+    const chileCity = findCityBySlugInChile(citySlugMatch[1]);
+    if (chileCity && !chileCity.isChiloe) {
+      const matching = activeListings.filter(({ listing }) =>
+        matchesCityFilter(listing, chileCity.slug)
+      );
+      const hasProfiles = matching.length > 0;
+      const canonicalPath = `/${chileCity.slug}`;
+      const cleanName = chileCity.name.replace(/\s*\(Chiloé\)/g, '').trim();
+      const title = `Avisos Verificados en ${cleanName}, ${chileCity.regionShortName} (+18) | RelaxChiloé`;
+      const description = hasProfiles
+        ? `${matching.length} ${matching.length === 1 ? 'perfil activo verificado' : 'perfiles activos verificados'} (+18) en ${cleanName}, ${chileCity.regionName}. Control E-KYC, fotos sin GPS y trato directo por WhatsApp.`
+        : `Directorio verificado (+18) en ${cleanName}, ${chileCity.regionName}. Convocatoria abierta para anunciantes independientes con verificación E-KYC y baja en 1 clic.`;
+
+      const breadcrumbSchema = {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Inicio', item: `${CANONICAL_ORIGIN}/` },
+          {
+            '@type': 'ListItem',
+            position: 2,
+            name: chileCity.regionName,
+            item: `${CANONICAL_ORIGIN}/region/${chileCity.regionSlug}`,
+          },
+          {
+            '@type': 'ListItem',
+            position: 3,
+            name: cleanName,
+            item: `${CANONICAL_ORIGIN}${canonicalPath}`,
+          },
+        ],
+      };
+
+      const itemListSchema = {
+        '@context': 'https://schema.org',
+        '@type': 'ItemList',
+        name: `Avisos Verificados en ${cleanName}`,
+        numberOfItems: matching.length,
+        itemListElement: matching.slice(0, 20).map(({ listing }, idx) => ({
+          '@type': 'ListItem',
+          position: idx + 1,
+          url: `${CANONICAL_ORIGIN}/perfil/${listing.id}`,
+          name: `${listing.name} en ${cleanName}`,
+        })),
+      };
+
+      const firstPhoto = matching[0]?.listing?.photos?.[0];
+      const semanticHtml = `
+        <main>
+          <h1>Avisos Verificados en ${escapeHtml(cleanName)} (${escapeHtml(chileCity.regionName)})</h1>
+          <p>${escapeHtml(description)}</p>
+          ${buildListingsLinksHtml(matching, 20, cleanName)}
+          <p><a href="/region/${escapeHtml(chileCity.regionSlug)}">Ver toda la ${escapeHtml(
+            chileCity.regionName
+          )}</a></p>
+          ${buildCitiesNavHtml()}
+        </main>
+      `.trim();
+
+      return {
+        status: 200,
+        canonicalPath,
+        robots: hasProfiles ? 'index, follow' : 'noindex, follow',
+        xRobotsHeader: hasProfiles ? undefined : 'noindex, follow',
+        title,
+        description,
+        ogType: 'website',
+        ogImage: firstPhoto ? toAbsoluteUrl(firstPhoto) : DEFAULT_OG_IMAGE,
+        jsonLdList: [breadcrumbSchema, itemListSchema],
         semanticHtml,
       };
     }

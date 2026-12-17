@@ -14,6 +14,8 @@ import { CategoryType, Listing } from './types';
 import { useAuth } from './contexts/AuthContext';
 import { EXACT_RELAX_SECTIONS } from './constants/catalogConfig';
 import {
+  findCityBySlugInChile,
+  findRegionByAny,
   getCategoryFromPathname,
   getCategoryPath,
   getCityBySlug,
@@ -21,6 +23,9 @@ import {
   getCommuneBySlug,
   getCommuneSlugFromPathname,
   getMotelCitySlugFromPathname,
+  getRegionSlugFromPathname,
+  matchesCityFilter,
+  matchesRegionFilter,
   syncClientSeoMeta,
 } from './utils/seoRoutes';
 import {
@@ -115,6 +120,9 @@ export default function App() {
   const [routeCitySlug, setRouteCitySlug] = useState<string | null>(() =>
     getCitySlugFromPathname(window.location.pathname)
   );
+  const [routeRegionSlug, setRouteRegionSlug] = useState<string | null>(() =>
+    getRegionSlugFromPathname(window.location.pathname)
+  );
   const [routeMotelCitySlug, setRouteMotelCitySlug] = useState<string | null>(() =>
     getMotelCitySlugFromPathname(window.location.pathname)
   );
@@ -128,8 +136,26 @@ export default function App() {
     return localStorage.getItem('relaxchiloe_age_verified') === 'true';
   });
   const [selectedRegion, setSelectedRegion] = useState<string>(() => {
-    const initialCity = getCityBySlug(getCitySlugFromPathname(window.location.pathname));
-    return initialCity ? initialCity.regionId : 'chiloe';
+    const pathname = window.location.pathname;
+    if (getCommuneSlugFromPathname(pathname)) return 'chiloe';
+    const initialRegion = getRegionSlugFromPathname(pathname);
+    if (initialRegion) return initialRegion;
+    const initialCitySlug = getCitySlugFromPathname(pathname);
+    if (initialCitySlug) {
+      const coreCity = getCityBySlug(initialCitySlug);
+      if (coreCity) return coreCity.regionSlug || coreCity.regionId;
+      const anyCity = findCityBySlugInChile(initialCitySlug);
+      if (anyCity) return anyCity.regionSlug;
+    }
+    try {
+      const saved = localStorage.getItem('relaxchiloe_last_region');
+      if (saved && (saved === 'all' || saved === 'chiloe' || findRegionByAny(saved))) {
+        return saved;
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+    return 'all';
   });
 
   // Real-time Firestore active listings & current user's own listings
@@ -144,12 +170,21 @@ export default function App() {
   const [isMyAdsOpen, setIsMyAdsOpen] = useState(false);
   const [notification, setNotification] = useState<string | null>(null);
 
+  const persistRegionPreference = useCallback((regionValue: string) => {
+    try {
+      localStorage.setItem('relaxchiloe_last_region', regionValue);
+    } catch {
+      // Ignore storage write errors
+    }
+  }, []);
+
   const setCurrentTab = useCallback((tab: PublicNavTab) => {
     setCurrentTabState(tab);
     setSelectedListing(null);
     setPendingProfileId(null);
     setRouteComunaSlug(null);
     setRouteCitySlug(null);
+    setRouteRegionSlug(null);
     setRouteMotelCitySlug(null);
     setRouteCategory(null);
     safePushPath(TAB_TO_PATH[tab]);
@@ -161,6 +196,7 @@ export default function App() {
     setSelectedListing(null);
     setPendingProfileId(null);
     setRouteCitySlug(null);
+    setRouteRegionSlug(null);
     setRouteMotelCitySlug(null);
     setRouteCategory(null);
     if (slug && getCommuneBySlug(slug)) {
@@ -173,24 +209,100 @@ export default function App() {
     }
   }, []);
 
-  const navigateToCity = useCallback((slug: string | null) => {
-    setCurrentTabState('portal');
-    setSelectedListing(null);
-    setPendingProfileId(null);
-    setRouteComunaSlug(null);
-    setRouteMotelCitySlug(null);
-    setRouteCategory(null);
-    const city = getCityBySlug(slug);
-    if (city) {
-      setSelectedRegion(city.regionId);
-      setRouteCitySlug(city.slug);
-      safePushPath(`/${city.slug}`);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } else {
+  const navigateToCity = useCallback(
+    (slug: string | null) => {
+      setCurrentTabState('portal');
+      setSelectedListing(null);
+      setPendingProfileId(null);
+      setRouteComunaSlug(null);
+      setRouteRegionSlug(null);
+      setRouteMotelCitySlug(null);
+      setRouteCategory(null);
+
+      if (!slug) {
+        setRouteCitySlug(null);
+        safePushPath('/');
+        return;
+      }
+
+      const chiloeCommune = getCommuneBySlug(slug);
+      if (chiloeCommune) {
+        setSelectedRegion('chiloe');
+        setRouteComunaSlug(chiloeCommune.slug);
+        safePushPath(`/chiloe/${chiloeCommune.slug}`);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+
+      const coreCity = getCityBySlug(slug);
+      if (coreCity) {
+        setSelectedRegion(coreCity.regionSlug || coreCity.regionId);
+        setRouteCitySlug(coreCity.slug);
+        safePushPath(`/${coreCity.slug}`);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+
+      const anyCity = findCityBySlugInChile(slug);
+      if (anyCity) {
+        setSelectedRegion(anyCity.regionSlug);
+        setRouteCitySlug(anyCity.slug);
+        safePushPath(`/${anyCity.slug}`);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+
       setRouteCitySlug(null);
       safePushPath('/');
-    }
-  }, []);
+    },
+    []
+  );
+
+  const navigateToRegion = useCallback(
+    (regionSlug: string | null) => {
+      setCurrentTabState('portal');
+      setSelectedListing(null);
+      setPendingProfileId(null);
+      setRouteComunaSlug(null);
+      setRouteCitySlug(null);
+      setRouteMotelCitySlug(null);
+      setRouteCategory(null);
+
+      if (!regionSlug || regionSlug === 'all') {
+        setSelectedRegion('all');
+        setRouteRegionSlug(null);
+        persistRegionPreference('all');
+        safePushPath('/');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+
+      if (regionSlug === 'chiloe') {
+        setSelectedRegion('chiloe');
+        setRouteRegionSlug(null);
+        persistRegionPreference('chiloe');
+        safePushPath('/');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+
+      const foundRegion = findRegionByAny(regionSlug);
+      if (foundRegion) {
+        setSelectedRegion(foundRegion.slug);
+        setRouteRegionSlug(foundRegion.slug);
+        persistRegionPreference(foundRegion.slug);
+        safePushPath(`/region/${foundRegion.slug}`);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+
+      setSelectedRegion('all');
+      setRouteRegionSlug(null);
+      persistRegionPreference('all');
+      safePushPath('/');
+    },
+    [persistRegionPreference]
+  );
 
   const navigateToMotelsCity = useCallback((slug: string | null) => {
     setCurrentTabState('motels');
@@ -198,6 +310,7 @@ export default function App() {
     setPendingProfileId(null);
     setRouteComunaSlug(null);
     setRouteCitySlug(null);
+    setRouteRegionSlug(null);
     setRouteCategory(null);
     const city = getCityBySlug(slug);
     if (city) {
@@ -216,6 +329,7 @@ export default function App() {
     setPendingProfileId(null);
     setRouteComunaSlug(null);
     setRouteCitySlug(null);
+    setRouteRegionSlug(null);
     setRouteMotelCitySlug(null);
     if (categoryId && categoryId !== 'todos') {
       setRouteCategory(categoryId);
@@ -227,16 +341,12 @@ export default function App() {
     }
   }, []);
 
-  const handleRegionChangeFromNavbar = useCallback((nextRegion: string) => {
-    setSelectedRegion(nextRegion);
-    setRouteComunaSlug(null);
-    setRouteCitySlug(null);
-    setRouteMotelCitySlug(null);
-    setRouteCategory(null);
-    if (window.location.pathname !== '/') {
-      safePushPath('/');
-    }
-  }, []);
+  const handleRegionChangeFromNavbar = useCallback(
+    (nextRegion: string) => {
+      navigateToRegion(nextRegion);
+    },
+    [navigateToRegion]
+  );
 
   // Listen to hash/popstate for clean SEO routes and isolated admin URL (/admin-portal or #/admin)
   useEffect(() => {
@@ -248,19 +358,28 @@ export default function App() {
         const nextProfile = getProfileIdFromLocation();
         const nextComuna = getCommuneSlugFromPathname(window.location.pathname);
         const nextCity = getCitySlugFromPathname(window.location.pathname);
+        const nextRegion = getRegionSlugFromPathname(window.location.pathname);
         const nextMotelCity = getMotelCitySlugFromPathname(window.location.pathname);
         const nextCategory = getCategoryFromPathname(window.location.pathname);
         setCurrentTabState(nextTab);
         setPendingProfileId(nextProfile);
         setRouteComunaSlug(nextComuna);
         setRouteCitySlug(nextCity);
+        setRouteRegionSlug(nextRegion);
         setRouteMotelCitySlug(nextMotelCity);
         setRouteCategory(nextCategory);
         if (nextComuna) {
           setSelectedRegion('chiloe');
+        } else if (nextRegion) {
+          setSelectedRegion(nextRegion);
         } else if (nextCity) {
           const matchedCity = getCityBySlug(nextCity);
-          if (matchedCity) setSelectedRegion(matchedCity.regionId);
+          if (matchedCity) {
+            setSelectedRegion(matchedCity.regionSlug || matchedCity.regionId);
+          } else {
+            const anyCity = findCityBySlugInChile(nextCity);
+            if (anyCity) setSelectedRegion(anyCity.regionSlug);
+          }
         }
         if (!nextProfile) setSelectedListing(null);
       }
@@ -342,9 +461,11 @@ export default function App() {
     }
     if (selectedListing) {
       const shortComuna = selectedListing.comuna.replace(/\s*\(.*?\)\s*/g, '').trim();
+      const matchedRegion = findRegionByAny(selectedListing.regionSlug || selectedListing.region);
+      const locationTail = matchedRegion ? matchedRegion.shortName : 'Chile';
       syncClientSeoMeta({
-        title: `${selectedListing.name} (${selectedListing.age}) en ${shortComuna}, Chiloé | RelaxChiloé`,
-        description: `${selectedListing.title} · Perfil verificado E-KYC en ${shortComuna}, Chiloé. Contacto directo por WhatsApp en RelaxChiloé (+18).`,
+        title: `${selectedListing.name} (${selectedListing.age}) en ${shortComuna}, ${locationTail} | RelaxChiloé`,
+        description: `${selectedListing.title} · Perfil verificado E-KYC en ${shortComuna}, ${locationTail}. Contacto directo por WhatsApp en RelaxChiloé (+18).`,
         canonicalPath: `/perfil/${selectedListing.id}`,
       });
       return;
@@ -356,6 +477,35 @@ export default function App() {
           title: city.title,
           description: city.metaDescription,
           canonicalPath: `/${city.slug}`,
+        });
+        return;
+      }
+      const anyCity = findCityBySlugInChile(routeCitySlug);
+      if (anyCity) {
+        const hasActiveInCity = publicListings.some((l) => matchesCityFilter(l, anyCity.slug));
+        syncClientSeoMeta({
+          title: `RelaxChiloé | Avisos y Acompañantes en ${anyCity.name} (+18)`,
+          description: `Perfiles independientes verificados E-KYC en ${anyCity.name}, ${anyCity.regionName}. Contacto directo por WhatsApp y privacidad en todo Chile (+18).`,
+          canonicalPath: `/${anyCity.slug}`,
+          robots: hasActiveInCity ? 'index, follow' : 'noindex, follow',
+        });
+        return;
+      }
+    }
+    if (currentTab === 'portal' && routeRegionSlug) {
+      const regionEntry = findRegionByAny(routeRegionSlug);
+      if (regionEntry) {
+        const hasActiveInRegion =
+          regionEntry.slug === 'los-lagos' ||
+          publicListings.some((l) => matchesRegionFilter(l, regionEntry.slug));
+        syncClientSeoMeta({
+          title: `RelaxChiloé | Avisos Verificados en ${regionEntry.shortName} (+18)`,
+          description: `Directorio verificado E-KYC para adultos (+18) en ${regionEntry.name}: ${regionEntry.cities
+            .slice(0, 5)
+            .map((c) => c.name)
+            .join(', ')} y alrededores.`,
+          canonicalPath: `/region/${regionEntry.slug}`,
+          robots: hasActiveInRegion ? 'index, follow' : 'noindex, follow',
         });
         return;
       }
@@ -386,8 +536,8 @@ export default function App() {
       const section = EXACT_RELAX_SECTIONS.find((s) => s.id === routeCategory);
       if (section) {
         syncClientSeoMeta({
-          title: `${section.title} en Chiloé y Chile | RelaxChiloé`,
-          description: `${section.subtitle} Perfiles verificados E-KYC mayores de 18 años en RelaxChiloé.`,
+          title: `${section.title} en Todo Chile y Chiloé | RelaxChiloé`,
+          description: `${section.subtitle} Perfiles verificados E-KYC mayores de 18 años en las 16 regiones de Chile.`,
           canonicalPath: getCategoryPath(routeCategory),
         });
         return;
@@ -396,27 +546,27 @@ export default function App() {
 
     const tabSeo: Record<PublicNavTab, { title: string; description: string; path: string }> = {
       portal: {
-        title: 'RelaxChiloé | Avisos Verificados y Acompañantes en Chiloé, Castro, Ancud y Quellón',
+        title: 'RelaxChiloé | Avisos Verificados y Acompañantes en Todo Chile (+18)',
         description:
-          'Directorio exclusivo para mayores de 18 años en Chiloé: perfiles verificados con E-KYC en Castro, Ancud, Quellón, Dalcahue, Chonchi, Quemchi, Achao, Curaco de Vélez y Puqueldón.',
+          'Directorio exclusivo para mayores de 18 años en las 16 regiones de Chile: perfiles verificados E-KYC en Chiloé, Santiago, Viña del Mar, Concepción, Puerto Montt, Punta Arenas y todo el país.',
         path: '/',
       },
       forum: {
-        title: 'Foro Comunitario y Seguridad Adulta en Chiloé | RelaxChiloé',
+        title: 'Foro Comunitario y Seguridad Adulta en Chile | RelaxChiloé',
         description:
-          'Reseñas verificadas, recomendaciones de privacidad y comunidad adulta (+18) en Castro, Ancud, Quellón y todo Chiloé.',
+          'Reseñas verificadas, recomendaciones de privacidad y comunidad adulta (+18) en Chiloé y las 16 regiones de Chile.',
         path: '/foro',
       },
       stories: {
-        title: 'Relatos y Experiencias Reales en Chiloé | RelaxChiloé',
+        title: 'Relatos y Experiencias Reales en Chile y Chiloé | RelaxChiloé',
         description:
-          'Crónicas editoriales y relatos privados de la comunidad adulta (+18) en el Archipiélago de Chiloé.',
+          'Crónicas editoriales y relatos privados de la comunidad adulta (+18) desde Chiloé hasta el norte y sur de Chile.',
         path: '/relatos',
       },
       motels: {
-        title: 'Guía de Moteles y Cabañas Discretas en Chiloé, Castro y Ancud | RelaxChiloé',
+        title: 'Guía de Moteles y Cabañas Discretas en Chiloé y Todo Chile | RelaxChiloé',
         description:
-          'Selección curada de moteles, cabañas privadas y suites con estacionamiento discreto en Castro, Ancud, Dalcahue, Chonchi y Quellón.',
+          'Selección curada de moteles, cabañas privadas y suites con estacionamiento discreto en Chiloé, Santiago, Viña del Mar, Concepción, Puerto Montt y todo Chile.',
         path: '/moteles',
       },
     };
@@ -432,8 +582,10 @@ export default function App() {
     isAdminView,
     routeComunaSlug,
     routeCitySlug,
+    routeRegionSlug,
     routeMotelCitySlug,
     routeCategory,
+    publicListings,
   ]);
 
   const showNotification = (msg: string) => {
@@ -465,6 +617,8 @@ export default function App() {
     setSelectedListing(null);
     if (currentTab === 'portal' && routeCitySlug) {
       safePushPath(`/${routeCitySlug}`);
+    } else if (currentTab === 'portal' && routeRegionSlug) {
+      safePushPath(`/region/${routeRegionSlug}`);
     } else if (currentTab === 'portal' && routeComunaSlug) {
       safePushPath(`/chiloe/${routeComunaSlug}`);
     } else if (currentTab === 'portal' && routeCategory && routeCategory !== 'todos') {
@@ -520,6 +674,7 @@ export default function App() {
         setCurrentTab={setCurrentTab}
         selectedRegion={selectedRegion}
         setSelectedRegion={handleRegionChangeFromNavbar}
+        listings={publicListings}
         onOpenPublish={() => setIsPublishOpen(true)}
         onOpenMyAds={() => setIsMyAdsOpen(true)}
         onOpenAdmin={() => {
@@ -546,9 +701,11 @@ export default function App() {
             setSelectedRegion={setSelectedRegion}
             routeComunaSlug={routeComunaSlug}
             routeCitySlug={routeCitySlug}
+            routeRegionSlug={routeRegionSlug}
             routeCategory={routeCategory}
             onNavigateCommune={navigateToCommune}
             onNavigateCity={navigateToCity}
+            onNavigateRegion={navigateToRegion}
             onNavigateCategory={navigateToCategory}
             onNavigateMotelsCity={navigateToMotelsCity}
             onSelectListing={handleSelectListing}

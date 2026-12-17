@@ -9,6 +9,7 @@ import {
 } from '../services/api';
 
 import { detectDoxxingContent } from '../utils/chileValidation';
+import { ChileLocationPicker } from './ChileLocationPicker';
 
 export const StoriesSectionView: React.FC = () => {
   const { user, openAuthModal } = useAuth();
@@ -20,9 +21,10 @@ export const StoriesSectionView: React.FC = () => {
   // New story submission state
   const [newTitle, setNewTitle] = useState('');
   const [newAuthor, setNewAuthor] = useState('');
-  const [newComuna, setNewComuna] = useState('Castro');
+  const [newRegion, setNewRegion] = useState('Región de Los Lagos');
+  const [newComuna, setNewComuna] = useState('Castro (Chiloé)');
   const [newContent, setNewContent] = useState('');
-  const [newTags, setNewTags] = useState('Masajes, Castro, Vivencias');
+  const [newTags, setNewTags] = useState('Masajes, Experiencias, Chile');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -103,15 +105,15 @@ export const StoriesSectionView: React.FC = () => {
         <div>
           <div className="flex items-center gap-2 mb-2">
             <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">
-              Crónicas & Relatos Chiloé
+              Crónicas & Relatos Chile
             </span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
-            Relatos & Experiencias en Chiloé
+            Relatos & Experiencias en Todo Chile
           </h1>
           <p className="text-xs sm:text-sm text-slate-400 mt-1 max-w-2xl">
-            Historias compartidas por usuarios y anunciantes sobre encuentros, veladas frente a la
-            chimenea y momentos inolvidables en la isla.
+            Historias compartidas por usuarios y anunciantes sobre encuentros, escapadas discretas y
+            momentos inolvidables desde Chiloé hasta el norte y sur de Chile.
           </p>
         </div>
 
@@ -149,7 +151,7 @@ export const StoriesSectionView: React.FC = () => {
               <div className="flex items-center justify-between text-xs text-slate-400 mb-3">
                 <span className="flex items-center gap-1.5 text-rose-400 font-semibold">
                   <MapPin className="w-3.5 h-3.5" />
-                  {story.comuna}, Chiloé
+                  {story.comuna}
                 </span>
                 <span className="flex items-center gap-1 text-[11px]">
                   <Calendar className="w-3.5 h-3.5" />
@@ -302,36 +304,28 @@ export const StoriesSectionView: React.FC = () => {
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-300 mb-1">
-                      Pseudónimo / Autor
-                    </label>
-                    <input
-                      type="text"
-                      placeholder={user.displayName || 'Ej: Isleño_Nocturno'}
-                      value={newAuthor}
-                      onChange={(e) => setNewAuthor(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-300 mb-1">
-                      Comuna de Chiloé
-                    </label>
-                    <select
-                      value={newComuna}
-                      onChange={(e) => setNewComuna(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
-                    >
-                      <option value="Castro">Castro</option>
-                      <option value="Ancud">Ancud</option>
-                      <option value="Quellón">Quellón</option>
-                      <option value="Dalcahue">Dalcahue</option>
-                      <option value="Chonchi">Chonchi</option>
-                    </select>
-                  </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Pseudónimo / Autor
+                  </label>
+                  <input
+                    type="text"
+                    placeholder={user.displayName || 'Ej: Viajero_Nocturno'}
+                    value={newAuthor}
+                    onChange={(e) => setNewAuthor(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                  />
                 </div>
+
+                <ChileLocationPicker
+                  region={newRegion}
+                  comuna={newComuna}
+                  onChange={({ region: nextReg, comuna: nextCom }) => {
+                    setNewRegion(nextReg);
+                    setNewComuna(nextCom);
+                  }}
+                  compact
+                />
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">

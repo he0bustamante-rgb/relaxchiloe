@@ -38,6 +38,7 @@ import {
 } from '../utils/chileValidation';
 import { processImageForUpload, uploadBlobWithFallback } from '../utils/imageCompression';
 import { useAuth } from '../contexts/AuthContext';
+import { ChileLocationPicker } from './ChileLocationPicker';
 
 interface AdvertiserDashboardModalProps {
   isOpen: boolean;
@@ -67,6 +68,10 @@ export const AdvertiserDashboardModal: React.FC<AdvertiserDashboardModalProps> =
   const [editWhatsapp, setEditWhatsapp] = useState('');
   const [editIncludesPlace, setEditIncludesPlace] = useState(true);
   const [editHomeDelivery, setEditHomeDelivery] = useState(false);
+  const [editRegion, setEditRegion] = useState('Región de Los Lagos');
+  const [editComuna, setEditComuna] = useState('Castro (Chiloé)');
+  const [editIsTouring, setEditIsTouring] = useState(false);
+  const [editTouringUntil, setEditTouringUntil] = useState('');
   const [editPhotos, setEditPhotos] = useState<string[]>([]);
   const [photosModified, setPhotosModified] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
@@ -113,6 +118,10 @@ export const AdvertiserDashboardModal: React.FC<AdvertiserDashboardModalProps> =
     setEditWhatsapp(item.whatsapp);
     setEditIncludesPlace(item.includesPlace);
     setEditHomeDelivery(item.doesHomeDelivery);
+    setEditRegion(item.region || 'Región de Los Lagos');
+    setEditComuna(item.comuna || 'Castro (Chiloé)');
+    setEditIsTouring(Boolean(item.isTouring));
+    setEditTouringUntil(item.touringUntil || '');
     setEditPhotos(item.pendingChanges?.photos || item.photos);
     setPhotosModified(false);
   };
@@ -170,6 +179,10 @@ export const AdvertiserDashboardModal: React.FC<AdvertiserDashboardModalProps> =
         title: editTitle,
         description: editDesc,
         photos: photosModified ? editPhotos : undefined,
+        region: editRegion,
+        comuna: editComuna,
+        isTouring: editIsTouring,
+        touringUntil: editIsTouring ? editTouringUntil.trim() || undefined : undefined,
         hourlyRateCLP: editHourly,
         halfHourRateCLP: editHalfHour,
         schedule: editSchedule,
@@ -786,6 +799,25 @@ export const AdvertiserDashboardModal: React.FC<AdvertiserDashboardModalProps> =
                 value={editSchedule}
                 onChange={(e) => setEditSchedule(e.target.value)}
                 className="w-full bg-[#131115] border border-white/10 rounded-lg px-3.5 py-2 text-xs text-white"
+              />
+            </div>
+
+            <div className="pt-1">
+              <ChileLocationPicker
+                compact
+                region={editRegion}
+                comuna={editComuna}
+                onChange={({ region: nextReg, comuna: nextCom }) => {
+                  setEditRegion(nextReg);
+                  setEditComuna(nextCom);
+                }}
+                showTouringOption
+                isTouring={editIsTouring}
+                touringUntil={editTouringUntil}
+                onTouringChange={({ isTouring: nextT, touringUntil: nextUntil }) => {
+                  setEditIsTouring(nextT);
+                  setEditTouringUntil(nextUntil);
+                }}
               />
             </div>
 

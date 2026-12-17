@@ -209,9 +209,16 @@ export const ListingCard: React.FC<ListingCardProps> = ({
           )}
         </div>
 
-        {/* Line 2: Comuna + 1h Rate CLP/USD */}
+        {/* Line 2: Comuna + De paso (if touring) + 1h Rate CLP/USD */}
         <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs">
-          <span className="text-[#D6CFC6] truncate">{shortComuna}</span>
+          <span className="text-[#D6CFC6] truncate inline-flex items-center gap-1.5 min-w-0">
+            <span className="truncate">{shortComuna}</span>
+            {listing.isTouring && (
+              <span className="shrink-0 px-1.5 py-0.2 rounded bg-[#D4AF37]/20 border border-[#D4AF37]/45 text-[#E5C668] text-[9px] font-semibold uppercase tracking-wider">
+                De paso
+              </span>
+            )}
+          </span>
           <span className="font-mono font-semibold text-[#E5C668] tabular-nums shrink-0">
             {formatPrice()}
           </span>

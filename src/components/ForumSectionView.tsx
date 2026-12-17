@@ -23,6 +23,7 @@ import {
 } from '../services/api';
 import { detectDoxxingContent } from '../utils/chileValidation';
 import { ReportModal } from './ReportModal';
+import { ChileLocationPicker } from './ChileLocationPicker';
 
 interface ForumSectionViewProps {
   onNotify?: (msg: string) => void;
@@ -54,7 +55,8 @@ export const ForumSectionView: React.FC<ForumSectionViewProps> = ({ onNotify }) 
     'experiencias'
   );
   const [newAuthor, setNewAuthor] = useState('');
-  const [newComuna, setNewComuna] = useState('Castro (Centro)');
+  const [newRegion, setNewRegion] = useState('Región de Los Lagos');
+  const [newComuna, setNewComuna] = useState('Castro (Chiloé)');
   const [topicBusy, setTopicBusy] = useState(false);
   const [topicError, setTopicError] = useState<string | null>(null);
 
@@ -572,34 +574,28 @@ export const ForumSectionView: React.FC<ForumSectionViewProps> = ({ onNotify }) 
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-medium text-[#D6CFC6] mb-1">
-                      Tu Apodo / Nick
-                    </label>
-                    <input
-                      type="text"
-                      placeholder={user.displayName || 'Ej: ViajeroChilote'}
-                      value={newAuthor}
-                      onChange={(e) => setNewAuthor(e.target.value)}
-                      className="w-full bg-[#09080A] border border-white/10 rounded-lg px-3 py-2 text-xs text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-[#D6CFC6] mb-1">Comuna</label>
-                    <select
-                      value={newComuna}
-                      onChange={(e) => setNewComuna(e.target.value)}
-                      className="w-full bg-[#09080A] border border-white/10 rounded-lg px-3 py-2 text-xs text-white"
-                    >
-                      <option value="Castro (Centro)">Castro</option>
-                      <option value="Ancud">Ancud</option>
-                      <option value="Quellón">Quellón</option>
-                      <option value="Dalcahue">Dalcahue</option>
-                      <option value="Chonchi">Chonchi</option>
-                    </select>
-                  </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#D6CFC6] mb-1">
+                    Tu Apodo / Nick
+                  </label>
+                  <input
+                    type="text"
+                    placeholder={user.displayName || 'Ej: ViajeroChile'}
+                    value={newAuthor}
+                    onChange={(e) => setNewAuthor(e.target.value)}
+                    className="w-full bg-[#09080A] border border-white/10 rounded-lg px-3 py-2 text-xs text-white"
+                  />
                 </div>
+
+                <ChileLocationPicker
+                  region={newRegion}
+                  comuna={newComuna}
+                  onChange={({ region: nextReg, comuna: nextCom }) => {
+                    setNewRegion(nextReg);
+                    setNewComuna(nextCom);
+                  }}
+                  compact
+                />
 
                 <div>
                   <label className="block text-xs font-medium text-[#D6CFC6] mb-1">

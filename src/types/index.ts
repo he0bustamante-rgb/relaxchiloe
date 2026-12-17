@@ -82,7 +82,11 @@ export interface Listing {
   providerType: 'independiente' | 'agencia';
   agencyName?: string;
   region: string;
+  regionSlug?: string;
   comuna: string;
+  citySlug?: string;
+  isTouring?: boolean;
+  touringUntil?: string;
   title: string;
   description: string;
   photos: string[];

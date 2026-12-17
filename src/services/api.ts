@@ -418,6 +418,8 @@ export interface PublishAdInput {
   providerType: 'independiente' | 'agencia';
   region: string;
   comuna: string;
+  isTouring?: boolean;
+  touringUntil?: string | null;
   title: string;
   description: string;
   photos: string[];
@@ -459,6 +461,10 @@ export async function updateOwnerListingSafeAndPending(
     title: string;
     description: string;
     photos?: string[];
+    region?: string;
+    comuna?: string;
+    isTouring?: boolean;
+    touringUntil?: string | null;
     hourlyRateCLP: number;
     halfHourRateCLP: number;
     schedule: string;
@@ -1054,6 +1060,8 @@ export interface AdminDirectProfilePayload {
   nationality: string;
   region: string;
   comuna: string;
+  isTouring?: boolean;
+  touringUntil?: string | null;
   title: string;
   description: string;
   photos: string[];

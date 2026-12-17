@@ -310,12 +310,257 @@ export const CITIES_SEO_CONFIG = [
       },
     ],
   },
+  {
+    slug: 'santiago',
+    name: 'Santiago',
+    regionId: 'metropolitana',
+    region: 'Región Metropolitana de Santiago',
+    comunasRelacionadas: ['Santiago Centro', 'Providencia', 'Las Condes', 'Ñuñoa', 'Vitacura'],
+    matchTerms: [
+      'santiago',
+      'providencia',
+      'las condes',
+      'nunoa',
+      'vitacura',
+      'la florida',
+      'maipu',
+      'puente alto',
+      'san miguel',
+      'lo barnechea',
+      'estacion central',
+      'recoleta',
+      'independencia',
+      'penalolen',
+      'san bernardo',
+    ],
+    defaultComunaValue: 'Santiago Centro',
+    neighborSlugs: ['vina-del-mar', 'valparaiso', 'concepcion'],
+    title: 'RelaxChiloé | Avisos y Acompañantes en Santiago (+18)',
+    metaDescription:
+      'Directorio verificado (+18) en Santiago Centro, Providencia, Las Condes, Ñuñoa y Vitacura. Control E-KYC, fotos sin EXIF y trato directo por WhatsApp.',
+    h1: 'Avisos Verificados y Acompañantes en Santiago',
+    motelTitle: 'Moteles y Suites Discretas en Santiago | RelaxChiloé',
+    motelDescription:
+      'Guía de moteles, suites ejecutivas y alojamientos discretos en Santiago Centro, Providencia, Las Condes y Vicuña Mackenna con contacto directo.',
+    motelIntro:
+      'Referencia de moteles y suites reservadas en ejes clave de la Región Metropolitana como Providencia, Santiago Centro, Ñuñoa y Las Condes.',
+    editorialCopy:
+      'La Región Metropolitana concentra la mayor agenda ejecutiva, hotelera y nocturna del país, abarcando desde departamentos privados en Santiago Centro y Providencia hasta sectores exclusivos de Las Condes, Vitacura y Ñuñoa. Frente a directorios saturados de avisos duplicados, RelaxChiloé lleva su estándar de curaduría editorial y validación de identidad E-KYC a la capital chilena. Cada anunciante mayor de 18 años publica fotografías reales con limpieza automática de metadatos GPS y especifica con transparencia su comuna exacta, modalidad de atención —departamento propio, visitas a hoteles o salidas discretas—, disponibilidad confirmada por 6 horas y tarifas claras en pesos chilenos. Sin intermediarios ni comisiones ocultas, el contacto ocurre directamente por WhatsApp para coordinar con puntualidad y respeto en todo el Gran Santiago.',
+    localFaqs: [
+      {
+        question: '¿Qué comunas de la Región Metropolitana cubre el directorio de Santiago?',
+        answer:
+          'Incluye perfiles verificados en Santiago Centro, Providencia, Las Condes, Vitacura, Ñuñoa, La Florida, Maipú, San Miguel y todas las comunas principales del Gran Santiago.',
+      },
+      {
+        question: '¿Cómo filtrar anunciantes disponibles ahora mismo en Santiago?',
+        answer:
+          'Activa el filtro "Disponible hoy" o "Con Video" en la barra superior para ver solo perfiles con agenda confirmada en las últimas 6 horas o clip real verificado.',
+      },
+      {
+        question: '¿RelaxChiloé cobra comisiones por encuentro en Santiago?',
+        answer:
+          'No. RelaxChiloé es un directorio editorial neutral; cada anunciante define sus horarios y tarifas de manera independiente y atiende directamente por WhatsApp.',
+      },
+    ],
+  },
+  {
+    slug: 'valparaiso',
+    name: 'Valparaíso',
+    regionId: 'valparaiso',
+    region: 'Región de Valparaíso',
+    comunasRelacionadas: ['Valparaíso', 'Cerro Alegre', 'Plan de Valparaíso', 'Viña del Mar', 'Placilla'],
+    matchTerms: ['valparaiso', 'cerro alegre', 'cerro concepcion', 'placilla', 'curauma'],
+    defaultComunaValue: 'Valparaíso',
+    neighborSlugs: ['vina-del-mar', 'santiago', 'la-serena'],
+    title: 'RelaxChiloé | Avisos y Acompañantes en Valparaíso (+18)',
+    metaDescription:
+      'Avisos verificados (+18) en Valparaíso, Plan, Cerro Alegre y Curauma. Control E-KYC, máxima privacidad y coordinación directa por WhatsApp.',
+    h1: 'Avisos Verificados y Acompañantes en Valparaíso',
+    motelTitle: 'Moteles y Suites Privadas en Valparaíso | RelaxChiloé',
+    motelDescription:
+      'Moteles, boutiques y alojamientos discretos en Valparaíso, acceso por Ruta 68, Curauma y borde costero. Tarifas referenciales y contacto directo.',
+    motelIntro:
+      'Opciones reservadas y hoteles boutique discretos en el Plan de Valparaíso, cerros patrimoniales, Curauma y eje costero hacia Viña del Mar.',
+    editorialCopy:
+      'Puerto histórico, polo universitario y destino bohemio del Pacífico chileno, Valparaíso mantiene movimiento constante de residentes, visitantes de fin de semana y tripulaciones internacionales. En RelaxChiloé ordenamos los avisos independientes para mayores de 18 años con verificación real de identidad E-KYC, descartando perfiles falsos y fotografías con metadatos expuestos. Las anunciantes presentes en Valparaíso indican claramente si reciben en departamentos privados del Plan, cercanías de Avenida Brasil, Cerro Alegre o Curauma, o si coordinan traslados discretos hacia hoteles boutique del borde costero y comunas vecinas del Gran Valparaíso. Con tarifas transparentes en pesos chilenos y botón directo a WhatsApp, puedes revisar disponibilidad actualizada y acordar sin intermediarios ni sobresaltos.',
+    localFaqs: [
+      {
+        question: '¿En qué sectores de Valparaíso operan las anunciantes activas?',
+        answer:
+          'Las fichas se concentran principalmente en el Plan de Valparaíso, entorno de Avenida Brasil, cerros turísticos y Curauma, además de salidas coordinadas a hoteles en Viña del Mar.',
+      },
+      {
+        question: '¿Puedo ver juntas a las anunciantes de Valparaíso y Viña del Mar?',
+        answer:
+          'Sí. Seleccionando "Región de Valparaíso" en el filtro superior ves en un mismo listado los perfiles activos de Valparaíso, Viña del Mar, Reñaca, Concón y Quilpué.',
+      },
+      {
+        question: '¿Cómo se protegen las fotos subidas en Valparaíso?',
+        answer:
+          'El sistema elimina automáticamente los datos EXIF y GPS de cada imagen al cargarse y ofrece un botón de baja inmediata ante cualquier reporte de uso no autorizado.',
+      },
+    ],
+  },
+  {
+    slug: 'temuco',
+    name: 'Temuco',
+    regionId: 'araucania',
+    region: 'Región de La Araucanía',
+    comunasRelacionadas: ['Temuco', 'Avenida Alemania', 'Padre Las Casas', 'Villarrica', 'Pucón'],
+    matchTerms: ['temuco', 'avenida alemania', 'padre las casas', 'villarrica', 'pucon'],
+    defaultComunaValue: 'Temuco',
+    neighborSlugs: ['valdivia', 'concepcion', 'osorno'],
+    title: 'RelaxChiloé | Avisos y Acompañantes en Temuco (+18)',
+    metaDescription:
+      'Perfiles verificados (+18) en Temuco, Avenida Alemania y Padre Las Casas. Validación E-KYC, fotos reales sin GPS y contacto directo por WhatsApp.',
+    h1: 'Avisos Verificados y Acompañantes en Temuco',
+    motelTitle: 'Moteles y Cabañas Privadas en Temuco | RelaxChiloé',
+    motelDescription:
+      'Guía verificada de moteles y cabañas discretas en Temuco, salida norte y sur por Ruta 5 y camino a Padre Las Casas con acceso vehicular reservado.',
+    motelIntro:
+      'Establecimientos privados y cabañas calefaccionadas en Temuco, Avenida Alemania, Padre Las Casas y accesos discretos por Ruta 5 Sur.',
+    editorialCopy:
+      'Temuco es el epicentro comercial, académico y turístico de La Araucanía, recibiendo a diario viajeros ejecutivos y visitantes rumbo a la zona lacustre de Villarrica y Pucón. Pensado para quienes buscan seriedad y reserva en el sur de Chile, RelaxChiloé presenta un catálogo exclusivo para mayores de 18 años donde cada perfil cuenta con revisión E-KYC y fotografías libres de metadatos EXIF. Las anunciantes activas en Temuco detallan su atención en departamentos privados del eje Avenida Alemania, el centro cívico y el sector poniente, así como salidas coordinadas a hoteles ejecutivos y cabañas discretas hacia Padre Las Casas o la zona lacustre. Revisa horarios actualizados, servicios ofrecidos y tarifas referenciales en CLP antes de escribir directamente por WhatsApp.',
+    localFaqs: [
+      {
+        question: '¿Qué sectores de Temuco tienen mayor oferta verificada?',
+        answer:
+          'Principalmente el eje Avenida Alemania, Centro de Temuco y sector poniente, además de visitas coordinadas a hoteles y cabañas en Padre Las Casas, Villarrica y Pucón.',
+      },
+      {
+        question: '¿Las anunciantes que viajan de gira a Temuco se identifican en el perfil?',
+        answer:
+          'Sí. Las perfiles en visita temporal muestran la etiqueta discreta "De paso" junto a su comuna y fecha aproximada de estadía para que puedas coordinar a tiempo.',
+      },
+      {
+        question: '¿Qué hago si no encuentro perfiles en una comuna pequeña de La Araucanía?',
+        answer:
+          'El portal muestra automáticamente perfiles cercanos activos dentro de la Región de La Araucanía y opciones de videollamadas verificadas disponibles en todo Chile.',
+      },
+    ],
+  },
+  {
+    slug: 'valdivia',
+    name: 'Valdivia',
+    regionId: 'los-rios',
+    region: 'Región de Los Ríos',
+    comunasRelacionadas: ['Valdivia', 'Isla Teja', 'Costanera', 'La Unión', 'Panguipulli'],
+    matchTerms: ['valdivia', 'isla teja', 'niebla', 'la union', 'panguipulli'],
+    defaultComunaValue: 'Valdivia',
+    neighborSlugs: ['osorno', 'temuco', 'puerto-montt'],
+    title: 'RelaxChiloé | Avisos y Acompañantes en Valdivia (+18)',
+    metaDescription:
+      'Directorio verificado (+18) en Valdivia, Isla Teja y Costanera. Perfiles independientes con validación E-KYC y coordinación directa por WhatsApp.',
+    h1: 'Avisos Verificados y Acompañantes en Valdivia',
+    motelTitle: 'Moteles y Cabañas Discretas en Valdivia | RelaxChiloé',
+    motelDescription:
+      'Cabañas climatizadas, suites y moteles discretos en Valdivia, Isla Teja, salida norte y camino a Niebla con estacionamiento reservado y teléfono directo.',
+    motelIntro:
+      'Alojamientos privados, cabañas temperadas y suites discretas en Valdivia centro, Isla Teja, ruta costera a Niebla y salidas por Ruta 202.',
+    editorialCopy:
+      'Rodeada por ríos navegables y bosque valdiviano, Valdivia combina vida universitaria, gastronomía de primer nivel y turismo durante las cuatro estaciones. Para una ciudad donde la discreción y la calidad del trato importan tanto como la veracidad de las fotos, RelaxChiloé centraliza anuncios independientes mayores de 18 años con validación E-KYC real y eliminación automática de metadatos GPS. Quienes residen o viajan a la capital de Los Ríos pueden consultar perfiles con departamento privado calefaccionado en el centro, cercanías de la Costanera del río Calle-Calle e Isla Teja, o coordinar encuentros en hoteles y cabañas discretas rumbo a Niebla. Cada ficha exhibe disponibilidad confirmada hoy, tarifas en pesos chilenos y acceso directo a WhatsApp sin intermediarios.',
+    localFaqs: [
+      {
+        question: '¿Dónde atienden las anunciantes verificadas en Valdivia?',
+        answer:
+          'Suelen recibir en departamentos privados del centro de Valdivia, alrededores de la Costanera e Isla Teja, además de coordinar salidas discretas a hoteles y cabañas de la comuna.',
+      },
+      {
+        question: '¿Cómo confirmar si un perfil en Valdivia atiende hoy?',
+        answer:
+          'Usa el filtro "Disponible hoy" o revisa el distintivo verde en la tarjeta: indica que la anunciante confirmó agenda activa en las últimas 6 horas.',
+      },
+      {
+        question: '¿Puedo publicar gratis o de forma independiente en Valdivia sin exclusividad?',
+        answer:
+          'Sí. RelaxChiloé no exige exclusividad a ninguna anunciante en las 16 regiones de Chile y permite pausar o dar de baja tu anuncio en 1 clic.',
+      },
+    ],
+  },
+  {
+    slug: 'la-serena',
+    name: 'La Serena',
+    regionId: 'coquimbo',
+    region: 'Región de Coquimbo',
+    comunasRelacionadas: ['La Serena', 'Avenida del Mar', 'Coquimbo', 'Peñuelas', 'Ovalle'],
+    matchTerms: ['la serena', 'serena', 'avenida del mar', 'coquimbo', 'penuelas', 'ovalle'],
+    defaultComunaValue: 'La Serena',
+    neighborSlugs: ['vina-del-mar', 'antofagasta', 'santiago'],
+    title: 'RelaxChiloé | Avisos y Acompañantes en La Serena (+18)',
+    metaDescription:
+      'Avisos verificados (+18) en La Serena, Avenida del Mar y Coquimbo. Perfiles reales con control E-KYC, fotos auténticas y WhatsApp directo.',
+    h1: 'Avisos Verificados en La Serena y Coquimbo',
+    motelTitle: 'Moteles y Suites Privadas en La Serena | RelaxChiloé',
+    motelDescription:
+      'Guía de moteles, suites y cabañas privadas en La Serena, Avenida del Mar, Peñuelas y Coquimbo con privacidad garantizada y contacto directo.',
+    motelIntro:
+      'Recintos reservados, cabañas y moteles discretos en la conurbación La Serena–Coquimbo, eje Avenida del Mar, Peñuelas y acceso por Ruta 5 Norte.',
+    editorialCopy:
+      'La conurbación La Serena–Coquimbo es uno de los polos turísticos, universitarios y de servicios más activos del norte chico chileno, con gran flujo todo el año por Avenida del Mar, Peñuelas y el eje céntrico. En RelaxChiloé brindamos un directorio limpio, moderno y verificado para mayores de 18 años en la Región de Coquimbo, dejando atrás sitios desordenados con avisos repetidos. Cada anunciante supera el control E-KYC de mayoría de edad y sube fotografías optimizadas sin datos GPS, especificando si atiende en departamento privado frente a la costa en Avenida del Mar, sector centro de La Serena o Coquimbo, o mediante salidas discretas a hoteles y cabañas del Valle del Elqui. Contacto directo por WhatsApp y tarifas claras en CLP.',
+    localFaqs: [
+      {
+        question: '¿Esta guía incluye perfiles tanto de La Serena como de Coquimbo?',
+        answer:
+          'Sí. Agrupa la conurbación completa —La Serena centro, Avenida del Mar, Peñuelas y Coquimbo— y permite filtrar por comuna específica dentro de la Región de Coquimbo.',
+      },
+      {
+        question: '¿Hay anunciantes de paso durante verano o fines de semana largos en La Serena?',
+        answer:
+          'Sí. Las perfiles que visitan temporalmente la zona llevan la etiqueta discreta "De paso" indicando las fechas estimadas de atención en la costa.',
+      },
+      {
+        question: '¿Cómo verifico la autenticidad de las fotos en La Serena?',
+        answer:
+          'Prioriza los perfiles con insignia de Verificada E-KYC y el filtro "Con Video", que muestra clips cortos grabados directamente por la anunciante.',
+      },
+    ],
+  },
+  {
+    slug: 'iquique',
+    name: 'Iquique',
+    regionId: 'tarapaca',
+    region: 'Región de Tarapacá',
+    comunasRelacionadas: ['Iquique', 'Playa Cavancha', 'Playa Brava', 'Alto Hospicio', 'Zona Franca'],
+    matchTerms: ['iquique', 'cavancha', 'playa brava', 'alto hospicio', 'zofri'],
+    defaultComunaValue: 'Iquique',
+    neighborSlugs: ['antofagasta', 'la-serena', 'santiago'],
+    title: 'RelaxChiloé | Avisos y Acompañantes en Iquique (+18)',
+    metaDescription:
+      'Perfiles verificados (+18) en Iquique, Cavancha y Playa Brava. Validación E-KYC, privacidad garantizada y contacto directo por WhatsApp en Tarapacá.',
+    h1: 'Avisos Verificados y Acompañantes en Iquique',
+    motelTitle: 'Moteles y Suites Discretas en Iquique | RelaxChiloé',
+    motelDescription:
+      'Moteles, suites y alojamientos discretos en Iquique, sector sur, Playa Brava y accesos de Tarapacá. Estacionamiento privado y teléfono directo.',
+    motelIntro:
+      'Establecimientos reservados y suites privadas en Iquique, entorno de Playa Cavancha, Playa Brava y salidas hacia Alto Hospicio y aeropuerto.',
+    editorialCopy:
+      'Con clima costero privilegiado, actividad minera, portuaria y comercial en torno a Zona Franca (ZOFRI), Iquique recibe visitantes y trabajadores por turnos durante los doce meses del año. RelaxChiloé aporta a la Región de Tarapacá una plataforma editorial rigurosa exclusiva para mayores de 18 años, respaldada por verificación E-KYC y protección automática de privacidad fotográfica (borrado de EXIF y GPS). Las anunciantes activas en Iquique detallan su atención en departamentos privados en el eje Playa Cavancha, Península, Playa Brava y el centro, además de salidas discretas a hoteles costeros y traslados coordinados. Filtra fácilmente por disponibilidad hoy, categoría VIP o perfiles con video corto y coordina directamente por WhatsApp sin intermediarios.',
+    localFaqs: [
+      {
+        question: '¿En qué sectores de Iquique suelen atender las anunciantes?',
+        answer:
+          'Principalmente en departamentos privados de Playa Cavancha, Península de Cavancha, Playa Brava y centro de Iquique, además de visitas a hoteles del borde costero.',
+      },
+      {
+        question: '¿Incluye también avisos de Alto Hospicio o comunas cercanas?',
+        answer:
+          'Al seleccionar Región de Tarapacá puedes explorar tanto Iquique como Alto Hospicio y Pozo Almonte, además de filtrar por cada comuna con búsqueda instantánea.',
+      },
+      {
+        question: '¿Es seguro contactar a través de RelaxChiloé en Iquique?',
+        answer:
+          'Exigimos control E-KYC mayor de 18 años a anunciantes públicas, nunca solicitamos transferencias previas y contamos con canal de denuncia rápida sin registro.',
+      },
+    ],
+  },
 ];
 
 export function normalizeCityText(value) {
   return String(value || '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ñ/gi, 'n')
     .toLowerCase()
     .trim();
 }
@@ -323,6 +568,9 @@ export function normalizeCityText(value) {
 export function findCityBySlug(rawSlug) {
   const slug = String(rawSlug || '').trim().toLowerCase();
   if (!slug) return null;
+  if (slug === 'puerto-aysen') {
+    return CITIES_SEO_CONFIG.find((c) => c.slug === 'aysen') || null;
+  }
   return CITIES_SEO_CONFIG.find((c) => c.slug === slug) || null;
 }
 
@@ -335,21 +583,43 @@ export function findCityByRegionOrComuna(regionId, comuna) {
     if (byComuna) return byComuna;
   }
   if (regionId) {
-    return CITIES_SEO_CONFIG.find((city) => city.regionId === regionId) || null;
+    const normReg = normalizeCityText(regionId);
+    return (
+      CITIES_SEO_CONFIG.find(
+        (city) =>
+          city.regionId === regionId ||
+          city.regionId === normReg ||
+          normalizeCityText(city.region) === normReg
+      ) || null
+    );
   }
   return null;
 }
 
 export function matchesCityListing(listing, city) {
   if (!listing || !city) return false;
+  if (listing.citySlug && listing.citySlug === city.slug) {
+    return true;
+  }
+  // Santiago umbrella covers all Región Metropolitana communes
+  if (
+    city.slug === 'santiago' &&
+    (listing.regionSlug === 'metropolitana' ||
+      normalizeCityText(listing.region).includes('metropolitana'))
+  ) {
+    return true;
+  }
   const itemComuna = normalizeCityText(listing.comuna);
   if (city.matchTerms.some((term) => itemComuna.includes(normalizeCityText(term)))) {
     return true;
   }
-  // For single-city focus regions (Magallanes, Biobío, Valparaíso, Antofagasta), also match regionId
+  // For single-city focus regions, also match legacy regionId/regionSlug when comuna isn't specific
+  const regSlug = listing.regionSlug || normalizeCityText(listing.region);
   if (
-    ['magallanes', 'biobio', 'valparaiso', 'antofagasta'].includes(city.regionId) &&
-    listing.region === city.regionId
+    ['magallanes', 'biobio', 'antofagasta', 'araucania', 'los-rios', 'coquimbo', 'tarapaca'].includes(
+      city.regionId
+    ) &&
+    (listing.region === city.regionId || regSlug === city.regionId)
   ) {
     return true;
   }

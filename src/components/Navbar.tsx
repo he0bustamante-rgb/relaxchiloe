@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   LogOut,
   FolderHeart,
@@ -11,8 +11,13 @@ import {
   Shield,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { CHILE_REGIONS } from '../constants/catalogConfig';
-import { isPlainLeftClick } from '../utils/seoRoutes';
+import { Listing } from '../types';
+import {
+  CHILE_16_REGIONS,
+  findRegionByAny,
+  isPlainLeftClick,
+  matchesRegionFilter,
+} from '../utils/seoRoutes';
 
 export type PublicNavTab = 'portal' | 'forum' | 'stories' | 'motels';
 
@@ -21,6 +26,7 @@ interface NavbarProps {
   setCurrentTab: (tab: PublicNavTab) => void;
   selectedRegion: string;
   setSelectedRegion: (region: string) => void;
+  listings?: Listing[];
   onOpenPublish: () => void;
   onOpenMyAds: () => void;
   onOpenAdmin?: () => void;
@@ -39,6 +45,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   setCurrentTab,
   selectedRegion,
   setSelectedRegion,
+  listings = [],
   onOpenPublish,
   onOpenMyAds,
   onOpenAdmin,
@@ -46,13 +53,54 @@ export const Navbar: React.FC<NavbarProps> = ({
 }) => {
   const { user, isAdmin, openAuthModal, signOutUser } = useAuth();
 
+  const regionCounts = useMemo(() => {
+    const counts: Record<string, number> = {
+      chiloe: listings.filter((l) => matchesRegionFilter(l, 'chiloe')).length,
+    };
+    CHILE_16_REGIONS.forEach((reg) => {
+      counts[reg.slug] = listings.filter((l) => matchesRegionFilter(l, reg.slug)).length;
+    });
+    return counts;
+  }, [listings]);
+
+  const activeZones = useMemo(() => {
+    const zones: Array<{ value: string; label: string; count: number }> = [];
+    if (regionCounts.chiloe > 0) {
+      zones.push({
+        value: 'chiloe',
+        label: 'Archipiélago de Chiloé (10 comunas)',
+        count: regionCounts.chiloe,
+      });
+    }
+    CHILE_16_REGIONS.forEach((reg) => {
+      const count = regionCounts[reg.slug] || 0;
+      if (count > 0) {
+        zones.push({
+          value: reg.slug,
+          label: reg.shortName,
+          count,
+        });
+      }
+    });
+    return zones.sort((a, b) => b.count - a.count);
+  }, [regionCounts]);
+
+  const brandSubtitle = useMemo(() => {
+    if (selectedRegion === 'chiloe') return 'Archipiélago de Chiloé';
+    if (selectedRegion !== 'all') {
+      const reg = findRegionByAny(selectedRegion);
+      if (reg) return reg.shortName;
+    }
+    return 'Todo Chile';
+  }, [selectedRegion]);
+
   return (
     <>
       <header className="sticky top-0 z-40 w-full border-b border-white/[0.08] bg-[#09080A]/92 backdrop-blur-xl">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between gap-4 lg:gap-8 h-14 sm:h-16">
-            {/* Zone 1: Brand wordmark + compact region selector on desktop */}
-            <div className="flex items-center gap-4 min-w-0">
+            {/* Zone 1: Brand wordmark + compact 16-region selector on desktop */}
+            <div className="flex items-center gap-3.5 min-w-0">
               <a
                 href="/"
                 onClick={(e) => {
@@ -61,9 +109,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                     setCurrentTab('portal');
                   }
                 }}
-                className="font-editorial text-2xl sm:text-[26px] font-semibold tracking-[0.06em] text-[#F5F1EB] hover:text-[#E5C668] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] rounded"
+                className="flex flex-col leading-none whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] rounded group"
               >
-                RELAX <span className="text-[#D4AF37]">CHILOÉ</span>
+                <span className="font-editorial text-2xl sm:text-[26px] font-semibold tracking-[0.06em] text-[#F5F1EB] group-hover:text-[#E5C668] transition-colors">
+                  RELAX <span className="text-[#D4AF37]">CHILOÉ</span>
+                </span>
+                <span className="text-[9px] uppercase tracking-[0.2em] text-[#A69F96] mt-0.5">
+                  {brandSubtitle} · 16 Regiones
+                </span>
               </a>
 
               <select
@@ -72,15 +125,43 @@ export const Navbar: React.FC<NavbarProps> = ({
                   setSelectedRegion(e.target.value);
                   if (currentTab !== 'portal') setCurrentTab('portal');
                 }}
-                aria-label="Seleccionar región"
-                className="hidden lg:block bg-[#131115] border border-white/[0.08] hover:border-white/20 rounded-lg px-2.5 py-1.5 text-xs text-[#D6CFC6] focus:outline-none focus:border-[#D4AF37] cursor-pointer"
+                aria-label="Seleccionar región de Chile"
+                className="hidden lg:block max-w-[235px] bg-[#131115] border border-white/[0.08] hover:border-white/20 rounded-lg px-2.5 py-1.5 text-xs text-[#D6CFC6] focus:outline-none focus:border-[#D4AF37] cursor-pointer"
               >
-                <option value="all">Todo Chile</option>
-                {CHILE_REGIONS.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
+                <option value="all">
+                  Todo Chile{listings.length > 0 ? ` (${listings.length})` : ''}
+                </option>
+
+                {activeZones.length > 0 && (
+                  <optgroup label="Zonas con perfiles activos ahora">
+                    {activeZones.map((zone) => (
+                      <option key={`active-${zone.value}`} value={zone.value}>
+                        ★ {zone.label} ({zone.count})
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+
+                <optgroup label="Archipiélago de Chiloé">
+                  <option value="chiloe">
+                    Chiloé — 10 comunas
+                    {regionCounts.chiloe > 0 ? ` (${regionCounts.chiloe})` : ''}
                   </option>
-                ))}
+                </optgroup>
+
+                <optgroup label="Las 16 Regiones de Chile">
+                  {CHILE_16_REGIONS.map((r) => {
+                    const c = regionCounts[r.slug] || 0;
+                    const suffix = r.slug === 'los-lagos' ? ' (incl. Chiloé)' : '';
+                    return (
+                      <option key={r.slug} value={r.slug}>
+                        {r.shortName}
+                        {suffix}
+                        {c > 0 ? ` (${c})` : ''}
+                      </option>
+                    );
+                  })}
+                </optgroup>
               </select>
             </div>
 

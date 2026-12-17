@@ -18,6 +18,7 @@ import imgVideollamadas from '../assets/images/portrait_sofia_live_1795525523471
 import imgVentaPacks from '../assets/images/portrait_camila_sets_1795525523670.jpg';
 import imgFonoErotico from '../assets/images/portrait_fono_intima_1795525522152.jpg';
 import { PricingPlan, RegionData, RelaxChileSection } from '../types';
+import { CHILE_16_REGIONS } from '../../shared/chileLocations.js';
 
 export const HERO_BANNER_IMAGE = heroChiloeLounge;
 export const MOTEL_SUITE_IMAGE = motelPalafitoSuite;
@@ -25,58 +26,11 @@ export const STORY_FOUNDERS_IMAGE = storyFoundersPortrait;
 export const STORY_CHILOE_VIP_IMAGE = storyChiloeVipPortrait;
 export const SPOTLIGHT_FOUNDERS_IMAGE = spotlightFoundersPortrait;
 
-export const CHILE_REGIONS: RegionData[] = [
-  {
-    id: 'chiloe',
-    name: 'Archipiélago de Chiloé',
-    comunas: [
-      'Castro (Centro)',
-      'Ancud',
-      'Quellón',
-      'Dalcahue',
-      'Chonchi',
-      'Quemchi',
-      'Curaco de Vélez',
-      'Achao',
-      'Puqueldón',
-    ],
-  },
-  {
-    id: 'los_lagos',
-    name: 'Región de Los Lagos',
-    comunas: ['Puerto Montt', 'Osorno', 'Puerto Varas', 'Frutillar', 'Calbuco'],
-  },
-  {
-    id: 'aysen',
-    name: 'Región de Aysén',
-    comunas: ['Coyhaique', 'Puerto Aysén', 'Puerto Chacabuco'],
-  },
-  {
-    id: 'magallanes',
-    name: 'Región de Magallanes',
-    comunas: ['Punta Arenas', 'Puerto Natales'],
-  },
-  {
-    id: 'biobio',
-    name: 'Región del Biobío',
-    comunas: ['Concepción', 'San Pedro de la Paz', 'Talcahuano'],
-  },
-  {
-    id: 'valparaiso',
-    name: 'Región de Valparaíso',
-    comunas: ['Viña del Mar', 'Reñaca', 'Concón', 'Valparaíso'],
-  },
-  {
-    id: 'antofagasta',
-    name: 'Región de Antofagasta',
-    comunas: ['Antofagasta', 'Mejillones', 'Calama'],
-  },
-  {
-    id: 'rm',
-    name: 'Región Metropolitana',
-    comunas: ['Santiago Centro', 'Providencia', 'Las Condes', 'Ñuñoa', 'Vitacura', 'La Florida'],
-  },
-];
+export const CHILE_REGIONS: RegionData[] = CHILE_16_REGIONS.map((reg) => ({
+  id: reg.slug,
+  name: reg.includesChiloe ? `${reg.name} (incluye Chiloé)` : reg.name,
+  comunas: reg.cities.map((c) => c.name),
+}));
 
 export const PRICING_PLANS: PricingPlan[] = [
   {

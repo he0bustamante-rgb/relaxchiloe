@@ -18,11 +18,11 @@ import {
   Video,
 } from 'lucide-react';
 import {
-  CHILE_REGIONS,
   EXACT_RELAX_SECTIONS,
   PRICING_PLANS,
 } from '../constants/catalogConfig';
 import { CategoryType } from '../types';
+import { ChileLocationPicker } from './ChileLocationPicker';
 import { useAuth } from '../contexts/AuthContext';
 import {
   generateSafeDocId,
@@ -103,8 +103,10 @@ export const PublishModal: React.FC<PublishModalProps> = ({
   const [category, setCategory] = useState<CategoryType>('elite');
   const [providerType, setProviderType] = useState<'independiente' | 'agencia'>('independiente');
   const [nationality, setNationality] = useState('Chilena');
-  const [region, setRegion] = useState('chiloe');
-  const [comuna, setComuna] = useState('Castro (Centro)');
+  const [region, setRegion] = useState('Región de Los Lagos');
+  const [comuna, setComuna] = useState('Castro (Chiloé)');
+  const [isTouring, setIsTouring] = useState(false);
+  const [touringUntil, setTouringUntil] = useState('');
   const [phone, setPhone] = useState('+56 9 ');
   const [whatsapp, setWhatsapp] = useState('569');
   const [schedule, setSchedule] = useState('Lunes a Domingo 10:00 a 22:00 hrs');
@@ -159,8 +161,10 @@ export const PublishModal: React.FC<PublishModalProps> = ({
     setCategory('elite');
     setProviderType('independiente');
     setNationality('Chilena');
-    setRegion('chiloe');
-    setComuna('Castro (Centro)');
+    setRegion('Región de Los Lagos');
+    setComuna('Castro (Chiloé)');
+    setIsTouring(false);
+    setTouringUntil('');
     setPhone('+56 9 ');
     setWhatsapp('569');
     setSchedule('Lunes a Domingo 10:00 a 22:00 hrs');
@@ -218,7 +222,6 @@ export const PublishModal: React.FC<PublishModalProps> = ({
 
   if (!isOpen) return null;
 
-  const selectedRegionData = CHILE_REGIONS.find((r) => r.id === region) || CHILE_REGIONS[0];
   const selectedPlan = PRICING_PLANS.find((p) => p.id === selectedPlanId) || PRICING_PLANS[0];
   const computedAge = calculateAgeFromBirthDate(birthDate);
   const rutIsValid = advertiserRUT.trim().length >= 8 && validateChileanRut(advertiserRUT);
@@ -490,6 +493,8 @@ export const PublishModal: React.FC<PublishModalProps> = ({
         providerType,
         region,
         comuna,
+        isTouring,
+        touringUntil: isTouring ? touringUntil.trim() || undefined : undefined,
         title: title.trim(),
         description: description.trim(),
         photos: finalPhotos,
@@ -719,48 +724,21 @@ export const PublishModal: React.FC<PublishModalProps> = ({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-medium text-[#D6CFC6] mb-1.5">
-                        Región *
-                      </label>
-                      <select
-                        value={region}
-                        onChange={(e) => {
-                          const newReg = e.target.value;
-                          setRegion(newReg);
-                          const regObj = CHILE_REGIONS.find((r) => r.id === newReg);
-                          if (regObj && regObj.comunas.length > 0) {
-                            setComuna(regObj.comunas[0]);
-                          }
-                        }}
-                        className="w-full bg-[#09080A] border border-white/[0.1] rounded-xl px-3.5 py-2.5 text-sm text-white focus:border-[#D4AF37] focus:outline-none"
-                      >
-                        {CHILE_REGIONS.map((r) => (
-                          <option key={r.id} value={r.id}>
-                            {r.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-medium text-[#D6CFC6] mb-1.5">
-                        Comuna / Ciudad *
-                      </label>
-                      <select
-                        value={comuna}
-                        onChange={(e) => setComuna(e.target.value)}
-                        className="w-full bg-[#09080A] border border-white/[0.1] rounded-xl px-3.5 py-2.5 text-sm text-white focus:border-[#D4AF37] focus:outline-none"
-                      >
-                        {selectedRegionData.comunas.map((c) => (
-                          <option key={c} value={c}>
-                            {c}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
+                  <ChileLocationPicker
+                    region={region}
+                    comuna={comuna}
+                    onChange={({ region: nextReg, comuna: nextCom }) => {
+                      setRegion(nextReg);
+                      setComuna(nextCom);
+                    }}
+                    showTouringOption
+                    isTouring={isTouring}
+                    touringUntil={touringUntil}
+                    onTouringChange={({ isTouring: nextT, touringUntil: nextUntil }) => {
+                      setIsTouring(nextT);
+                      setTouringUntil(nextUntil);
+                    }}
+                  />
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>

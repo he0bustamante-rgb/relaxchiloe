@@ -16,6 +16,7 @@ import {
   getCityBySlug,
   isPlainLeftClick,
   matchesCityMotel,
+  normalizeChileSearch,
 } from '../utils/seoRoutes';
 
 interface MotelGuideViewProps {
@@ -51,7 +52,18 @@ export const MotelGuideView: React.FC<MotelGuideViewProps> = ({
         .forEach((m) => set.add(m.comuna));
       return Array.from(set);
     }
-    const set = new Set<string>(['Castro', 'Ancud', 'Quellón', 'Dalcahue', 'Chonchi']);
+    const set = new Set<string>([
+      'Castro',
+      'Ancud',
+      'Quellón',
+      'Chonchi',
+      'Dalcahue',
+      'Puqueldón / Isla Lemuy',
+      'Queilen',
+      'Quemchi',
+      'Curaco de Vélez',
+      'Achao / Quinchao',
+    ]);
     liveMotels.forEach((m) => set.add(m.comuna));
     return Array.from(set);
   }, [liveMotels, activeCity]);
@@ -60,8 +72,8 @@ export const MotelGuideView: React.FC<MotelGuideViewProps> = ({
     return liveMotels.filter((m) => {
       if (activeCity && !matchesCityMotel(m, activeCity)) return false;
       if (selectedComuna !== 'all') {
-        const target = selectedComuna.toLowerCase();
-        const item = m.comuna.toLowerCase();
+        const target = normalizeChileSearch(selectedComuna);
+        const item = normalizeChileSearch(m.comuna);
         if (item !== target && !item.includes(target.split(' ')[0])) return false;
       }
       return true;
@@ -90,12 +102,12 @@ export const MotelGuideView: React.FC<MotelGuideViewProps> = ({
             <h1 className="font-editorial text-3xl sm:text-4xl font-semibold text-[#F5F1EB]">
               {activeCity
                 ? activeCity.motelTitle.split(' | ')[0]
-                : 'Moteles & Cabañas Privadas en Chiloé'}
+                : 'Moteles & Cabañas Privadas en Chiloé y Chile'}
             </h1>
             <p className="text-xs sm:text-sm text-[#A69F96] max-w-2xl leading-relaxed">
               {activeCity
                 ? `${activeCity.motelIntro} Publicamos únicamente establecimientos reales con dirección verificada y fotografía oficial autorizada.`
-                : 'Publicamos únicamente establecimientos reales con direcciones verificadas y fotografía oficial autorizada por cada recinto para garantizar información veraz y respaldo legal.'}
+                : 'Publicamos únicamente establecimientos reales con direcciones verificadas y fotografía oficial autorizada por cada recinto en las 16 regiones de Chile.'}
             </p>
           </div>
 
@@ -457,8 +469,8 @@ export const MotelGuideView: React.FC<MotelGuideViewProps> = ({
                 </h2>
                 <p className="text-xs sm:text-sm text-[#A69F96] mt-2 leading-relaxed">
                   En RelaxChiloé no utilizamos fotografías inventadas ni direcciones ficticias.
-                  Integramos moteles, suites y cabañas reales en Castro, Ancud, Quellón y las 8
-                  ciudades principales de Chile mediante autorización directa del establecimiento.
+                  Integramos moteles, suites y cabañas reales en las 10 comunas de Chiloé y en las
+                  16 regiones de Chile mediante autorización directa del establecimiento.
                 </p>
               </div>
 

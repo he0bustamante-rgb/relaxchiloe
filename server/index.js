@@ -16,6 +16,7 @@ import {
   injectSeoIntoHtml,
   resolveSeoRoute,
 } from './seo.js';
+import { resolveChileLocation } from '../shared/chileLocations.js';
 import {
   db,
   ROOT_DIR,
@@ -998,15 +999,20 @@ export function createApp({ serveProductionStatic = process.env.NODE_ENV === 'pr
         ? rawVideoStoragePath
         : null;
 
+    const resolvedGeo = resolveChileLocation(input.region || 'los-lagos', input.comuna || 'Castro (Chiloé)');
+    const isTouring = input.isTouring ? 1 : 0;
+    const touringUntil =
+      isTouring && input.touringUntil ? clampString(input.touringUntil, 40) : null;
+
     const tx = db.transaction(() => {
       db.prepare(
         `INSERT INTO listings (
-          id, ownerId, name, age, birthDate, category, tier, tagsJson, providerType, region, comuna,
+          id, ownerId, name, age, birthDate, category, tier, tagsJson, providerType, region, region_slug, comuna, city_slug, is_touring, touring_until,
           title, description, photosJson, thumbPhotosJson, videoUrl, videoStoragePath, phone, whatsapp, hourlyRateCLP, halfHourRateCLP,
           servicesJson, nationality, includesPlace, doesHomeDelivery, isVerified, isVIP, isTop, isElite,
           planId, viewsCount, whatsappClicks, rating, reviewsCount, schedule, publishedAt, status, createdAt, updatedAt
         ) VALUES (
-          ?, ?, ?, ?, ?, ?, 'standard', ?, ?, ?, ?,
+          ?, ?, ?, ?, ?, ?, 'standard', ?, ?, ?, ?, ?, ?, ?, ?,
           ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
           ?, ?, ?, ?, 0, 0, 0, 0,
           ?, 0, 0, 5.0, 0, ?, ?, 'pending', ?, ?
@@ -1020,8 +1026,12 @@ export function createApp({ serveProductionStatic = process.env.NODE_ENV === 'pr
         clampString(input.category || 'elite', 40),
         tags.length > 0 ? JSON.stringify(tags) : null,
         input.providerType === 'agencia' ? 'agencia' : 'independiente',
-        clampString(input.region || 'chiloe', 60),
-        clampString(input.comuna || 'Castro (Centro)', 80),
+        clampString(resolvedGeo.regionName, 80),
+        clampString(resolvedGeo.regionSlug, 60),
+        clampString(resolvedGeo.cityName, 80),
+        clampString(resolvedGeo.citySlug, 80),
+        isTouring,
+        touringUntil,
         title,
         description,
         JSON.stringify(photos),
@@ -1110,12 +1120,33 @@ export function createApp({ serveProductionStatic = process.env.NODE_ENV === 'pr
       queuedForModeration = true;
     }
 
+    const resolvedOwnerGeo = resolveChileLocation(
+      body.region ?? listing.region,
+      body.comuna ?? listing.comuna
+    );
+    const nextIsTouring =
+      body.isTouring !== undefined ? (body.isTouring ? 1 : 0) : existingRow.is_touring ? 1 : 0;
+    const nextTouringUntil = nextIsTouring
+      ? body.touringUntil !== undefined
+        ? body.touringUntil
+          ? clampString(body.touringUntil, 40)
+          : null
+        : existingRow.touring_until || null
+      : null;
+
     db.prepare(
       `UPDATE listings
-       SET hourlyRateCLP = ?, halfHourRateCLP = ?, schedule = ?, phone = ?, whatsapp = ?,
+       SET region = ?, region_slug = ?, comuna = ?, city_slug = ?, is_touring = ?, touring_until = ?,
+           hourlyRateCLP = ?, halfHourRateCLP = ?, schedule = ?, phone = ?, whatsapp = ?,
            includesPlace = ?, doesHomeDelivery = ?, pendingChangesJson = ?, updatedAt = ?
        WHERE id = ?`
     ).run(
+      clampString(resolvedOwnerGeo.regionName, 80),
+      clampString(resolvedOwnerGeo.regionSlug, 60),
+      clampString(resolvedOwnerGeo.cityName, 80),
+      clampString(resolvedOwnerGeo.citySlug, 80),
+      nextIsTouring,
+      nextTouringUntil,
       Math.min(5000000, Math.max(0, Math.round(Number(body.hourlyRateCLP ?? listing.hourlyRateCLP)))),
       Math.min(5000000, Math.max(0, Math.round(Number(body.halfHourRateCLP ?? listing.halfHourRateCLP ?? 0)))),
       clampString(body.schedule ?? listing.schedule, 120),
@@ -2456,8 +2487,17 @@ export function createApp({ serveProductionStatic = process.env.NODE_ENV === 'pr
     const name = clampString(body.name, 80);
     const title = clampString(body.title, 160);
     const description = clampString(body.description, 2500);
-    const region = clampString(body.region || 'chiloe', 60);
-    const comuna = clampString(body.comuna || 'Castro (Centro)', 80);
+    const resolvedAdminGeo = resolveChileLocation(
+      body.region || 'los-lagos',
+      body.comuna || 'Castro (Chiloé)'
+    );
+    const region = clampString(resolvedAdminGeo.regionName, 80);
+    const regionSlug = clampString(resolvedAdminGeo.regionSlug, 60);
+    const comuna = clampString(resolvedAdminGeo.cityName, 80);
+    const citySlug = clampString(resolvedAdminGeo.citySlug, 80);
+    const isTouring = body.isTouring ? 1 : 0;
+    const touringUntil =
+      isTouring && body.touringUntil ? clampString(body.touringUntil, 40) : null;
     const category = clampString(body.category || 'elite', 60);
     const phone = clampString(body.phone || '', 40);
     const whatsappDigits = String(body.whatsapp || phone).replace(/\D/g, '').slice(0, 20);
@@ -2589,7 +2629,7 @@ export function createApp({ serveProductionStatic = process.env.NODE_ENV === 'pr
     db.prepare(
       `INSERT INTO listings (
         id, ownerId, name, age, birthDate, category, tier, tagsJson, providerType, agencyName,
-        region, comuna, title, description, photosJson, thumbPhotosJson, videoUrl, videoStoragePath,
+        region, region_slug, comuna, city_slug, is_touring, touring_until, title, description, photosJson, thumbPhotosJson, videoUrl, videoStoragePath,
         phone, whatsapp, hourlyRateCLP, halfHourRateCLP, rateUSD, servicesJson, whatTheyOfferDetailsJson,
         nationality, heightCm, hairColor, includesPlace, doesHomeDelivery, isVerified, verifiedAt,
         isVIP, isTop, isElite, planId, viewsCount, whatsappClicks, rating, reviewsCount, schedule,
@@ -2597,7 +2637,7 @@ export function createApp({ serveProductionStatic = process.env.NODE_ENV === 'pr
         status, rejectionReason, created_by_admin, kyc_bypass_admin, createdAt, updatedAt
       ) VALUES (
         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-        ?, ?, ?, ?, ?, ?, ?, ?,
+        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
         ?, ?, ?, ?, ?, ?, ?,
         ?, ?, ?, ?, ?, ?, ?,
         ?, ?, ?, ?, 0, 0, 5.0, 0, ?,
@@ -2616,7 +2656,11 @@ export function createApp({ serveProductionStatic = process.env.NODE_ENV === 'pr
       providerType,
       body.agencyName ? clampString(body.agencyName, 100) : null,
       region,
+      regionSlug,
       comuna,
+      citySlug,
+      isTouring,
+      touringUntil,
       title,
       description,
       JSON.stringify(rawPhotos),
@@ -2694,8 +2738,22 @@ export function createApp({ serveProductionStatic = process.env.NODE_ENV === 'pr
     const nextTitle = body.title !== undefined ? clampString(body.title, 160) : existing.title;
     const nextDesc =
       body.description !== undefined ? clampString(body.description, 2500) : existing.description;
-    const nextRegion = body.region !== undefined ? clampString(body.region, 60) : existing.region;
-    const nextComuna = body.comuna !== undefined ? clampString(body.comuna, 80) : existing.comuna;
+    const rawNextRegion = body.region !== undefined ? clampString(body.region, 80) : existing.region;
+    const rawNextComuna = body.comuna !== undefined ? clampString(body.comuna, 80) : existing.comuna;
+    const resolvedPatchGeo = resolveChileLocation(rawNextRegion, rawNextComuna);
+    const nextRegion = clampString(resolvedPatchGeo.regionName, 80);
+    const nextRegionSlug = clampString(resolvedPatchGeo.regionSlug, 60);
+    const nextComuna = clampString(resolvedPatchGeo.cityName, 80);
+    const nextCitySlug = clampString(resolvedPatchGeo.citySlug, 80);
+    const nextIsTouring =
+      body.isTouring !== undefined ? (body.isTouring ? 1 : 0) : existing.is_touring ? 1 : 0;
+    const nextTouringUntil = nextIsTouring
+      ? body.touringUntil !== undefined
+        ? body.touringUntil
+          ? clampString(body.touringUntil, 40)
+          : null
+        : existing.touring_until || null
+      : null;
     const nextCategory =
       body.category !== undefined ? clampString(body.category, 60) : existing.category;
     const nextPhone = body.phone !== undefined ? clampString(body.phone, 40) : existing.phone;
@@ -2809,7 +2867,7 @@ export function createApp({ serveProductionStatic = process.env.NODE_ENV === 'pr
     db.prepare(
       `UPDATE listings SET
         name = ?, age = ?, category = ?, tier = ?, tagsJson = ?, providerType = ?,
-        region = ?, comuna = ?, title = ?, description = ?, photosJson = ?, thumbPhotosJson = ?,
+        region = ?, region_slug = ?, comuna = ?, city_slug = ?, is_touring = ?, touring_until = ?, title = ?, description = ?, photosJson = ?, thumbPhotosJson = ?,
         videoUrl = ?, videoStoragePath = ?, phone = ?, whatsapp = ?,
         hourlyRateCLP = ?, halfHourRateCLP = ?, servicesJson = ?, nationality = ?,
         includesPlace = ?, doesHomeDelivery = ?, isVerified = ?, verifiedAt = ?,
@@ -2824,7 +2882,11 @@ export function createApp({ serveProductionStatic = process.env.NODE_ENV === 'pr
       nextTagsJson,
       nextProviderType,
       nextRegion,
+      nextRegionSlug,
       nextComuna,
+      nextCitySlug,
+      nextIsTouring,
+      nextTouringUntil,
       nextTitle,
       nextDesc,
       nextPhotosJson,

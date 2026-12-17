@@ -457,6 +457,12 @@ export const ListingDetailModal: React.FC<ListingDetailModalProps> = ({
                   {listing.comuna}
                 </span>
 
+                {listing.isTouring && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#E5C668] text-[10px] font-semibold uppercase tracking-wider">
+                    De paso{listing.touringUntil ? ` · ${listing.touringUntil}` : ''}
+                  </span>
+                )}
+
                 <span className="flex items-center gap-1 text-[#A69F96]">
                   <Clock className="w-3.5 h-3.5" />
                   {listing.schedule}

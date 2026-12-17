@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import bcrypt from 'bcryptjs';
 import { clampString, formatChileDateTime, generateSafeId } from './chileValidation.js';
+import { resolveChileLocation } from '../shared/chileLocations.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -273,6 +274,46 @@ if (!listingColumns.has('created_by_admin')) {
 if (!listingColumns.has('kyc_bypass_admin')) {
   db.exec('ALTER TABLE listings ADD COLUMN kyc_bypass_admin INTEGER NOT NULL DEFAULT 0');
 }
+if (!listingColumns.has('region_slug')) {
+  db.exec('ALTER TABLE listings ADD COLUMN region_slug TEXT');
+}
+if (!listingColumns.has('city_slug')) {
+  db.exec('ALTER TABLE listings ADD COLUMN city_slug TEXT');
+}
+if (!listingColumns.has('is_touring')) {
+  db.exec('ALTER TABLE listings ADD COLUMN is_touring INTEGER NOT NULL DEFAULT 0');
+}
+if (!listingColumns.has('touring_until')) {
+  db.exec('ALTER TABLE listings ADD COLUMN touring_until TEXT');
+}
+
+db.exec(`
+  CREATE INDEX IF NOT EXISTS idx_listings_region_slug ON listings(region_slug);
+  CREATE INDEX IF NOT EXISTS idx_listings_city_slug ON listings(city_slug);
+`);
+
+// Safe, non-destructive backfill for existing profiles (never deletes or alters photos/contact/status)
+{
+  const rowsNeedingGeo = db
+    .prepare(
+      `SELECT id, region, comuna, region_slug, city_slug
+       FROM listings
+       WHERE region_slug IS NULL OR region_slug = '' OR city_slug IS NULL OR city_slug = '' OR region IN ('chiloe', 'los_lagos', 'rm')`
+    )
+    .all();
+  if (rowsNeedingGeo.length > 0) {
+    const updateGeoStmt = db.prepare(
+      'UPDATE listings SET region = ?, region_slug = ?, city_slug = ? WHERE id = ?'
+    );
+    const backfillTx = db.transaction((rows) => {
+      for (const row of rows) {
+        const resolved = resolveChileLocation(row.region, row.comuna);
+        updateGeoStmt.run(resolved.regionName, resolved.regionSlug, resolved.citySlug, row.id);
+      }
+    });
+    backfillTx(rowsNeedingGeo);
+  }
+}
 
 const userColumns = new Set(
   db
@@ -406,7 +447,11 @@ export function mapListingRow(row) {
     providerType: row.providerType === 'agencia' ? 'agencia' : 'independiente',
     agencyName: row.agencyName || undefined,
     region: row.region,
+    regionSlug: row.region_slug || resolveChileLocation(row.region, row.comuna).regionSlug,
     comuna: row.comuna,
+    citySlug: row.city_slug || resolveChileLocation(row.region, row.comuna).citySlug,
+    isTouring: Boolean(row.is_touring),
+    touringUntil: row.touring_until || undefined,
     title: row.title,
     description: row.description,
     photos: parseJsonSafe(row.photosJson, []),
